@@ -1,0 +1,391 @@
+import type React from "react";
+
+/* ============ Domain types ============ */
+
+export type PresenceStatus = "online" | "away" | "offline";
+
+export type Channel = "inapp" | "sms";
+export type TabKey = "dms" | "groups" | "broadcast" | "people";
+export type RailMode = "chat" | "people" | "files" | "settings";
+export type PeopleTab = "members" | "guests" | "contacts";
+export type FilesTab = "all" | "images" | "docs" | "other";
+
+export type Conversation = {
+  id: string;
+  name: string;
+  preview: string;
+  time: string;
+  unread?: number;
+  presence?: PresenceStatus;
+  defaultChannel: Channel;
+  type: "person" | "group" | "broadcast" | "external";
+  initials: string;
+  color: string;
+  subtitle: string;
+  external?: boolean;
+};
+
+export type ConversationSection = { label: string; items: Conversation[] };
+export type ConversationsByTab = Record<TabKey, ConversationSection[]>;
+
+export type Msg = {
+  id: string;
+  from: "me" | "them";
+  author?: string;
+  text: string;
+  time: string;
+  channel: Channel;
+  status?: "sent" | "delivered" | "read";
+  reactions?: { emoji: string; count: number }[];
+  replies?: { count: number; names: string };
+  divider?: { channel: Channel; time: string };
+};
+
+export type Account = {
+  id: string;
+  name: string;
+  email: string;
+  presence: PresenceStatus;
+  active: boolean;
+  color: string;
+  initials: string;
+};
+
+export type WorkspaceOption = {
+  name: string;
+  members: number;
+  unread: number;
+  active: boolean;
+  color: string;
+  initials: string;
+};
+
+export type PersonRow = {
+  name: string;
+  color: string;
+  initials: string;
+  email?: string;
+  phone?: string;
+  id?: string;
+  role?: string;
+  status?: string;
+};
+
+export type Member = {
+  name: string;
+  role: string;
+  status: PresenceStatus;
+  channel: string;
+  joined: string;
+  color: string;
+  initials: string;
+  email: string;
+  phone: string;
+  id: string;
+};
+
+export type Guest = {
+  name: string;
+  status: string;
+  joined: string;
+  conversations: number;
+  color: string;
+  initials: string;
+};
+
+export type Contact = {
+  name: string;
+  phone: string;
+  status: string;
+  invited: string;
+  color: string;
+  initials: string;
+};
+
+export type FileKind = "image" | "doc" | "sheet" | "other";
+
+export type FileItem = {
+  name: string;
+  type: string;
+  size: string;
+  by: string;
+  convo: string;
+  date: string;
+  kind: FileKind;
+};
+
+export type CallKind = "inapp-audio" | "inapp-video" | "phone";
+
+export type ActiveCall = {
+  kind: CallKind;
+  name: string;
+  subtitle: string;
+  initials: string;
+  color: string;
+  phone?: string;
+  minimized: boolean;
+  muted: boolean;
+  cameraOn: boolean;
+  sharing: boolean;
+  notesOpen: boolean;
+  startedAt: number;
+  group?: { members: { name: string; initials: string; color: string; speaking?: boolean }[] };
+};
+
+export type IncomingCall = {
+  kind: Exclude<CallKind, "inapp-video">;
+  isVideo?: boolean;
+  name: string;
+  subtitle: string;
+  initials: string;
+  color: string;
+};
+
+export type NotificationItem = {
+  type: "reply" | "message" | "mention" | "system";
+  who: string;
+  avatar: string;
+  color: string;
+  text: string;
+  preview: string;
+  source: string;
+  time: string;
+  unread: boolean;
+};
+
+export type TabMeta<T extends string> = {
+  key: T;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge?: number;
+};
+
+export type SectionMeta = {
+  title: string;
+  action: React.ComponentType<{ className?: string }> | null;
+  actionLabel?: string;
+  searchPlaceholder: string;
+};
+
+export type NavGroup = { group: string; items: string[] };
+
+/* ============ Component prop types ============ */
+
+// layout/Rail
+export type RailProps = {
+  railMode: RailMode;
+  activeTab: TabKey;
+  peopleTab: PeopleTab;
+  filesTab: FilesTab;
+  sidebarOpen: boolean;
+  onChatParent: () => void;
+  onOpenChatTab: (t: TabKey) => void;
+  onPeople: () => void;
+  onPeopleTab: (t: PeopleTab) => void;
+  onFiles: () => void;
+  onFilesTab: (t: FilesTab) => void;
+  onSettings: () => void;
+  accountSwitcherOpen: boolean;
+  setAccountSwitcherOpen: (v: boolean) => void;
+};
+export type SubGroupProps = { children: React.ReactNode };
+export type SubIconProps = {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  active?: boolean;
+  onClick?: () => void;
+  badge?: number;
+};
+export type RailIconProps = {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  active?: boolean;
+  onClick?: () => void;
+};
+
+// layout/Header
+export type HeaderProps = {
+  workspaceOpen: boolean;
+  setWorkspaceOpen: (v: boolean | ((prev: boolean) => boolean)) => void;
+  notifOpen: boolean;
+  setNotifOpen: (v: boolean | ((prev: boolean) => boolean)) => void;
+  onSearchOpen: () => void;
+  profileOpen: boolean;
+  setProfileOpen: (v: boolean) => void;
+};
+export type NotificationsPanelProps = { onClose: () => void };
+export type SearchOverlayProps = { onClose: () => void };
+export type SearchSectionProps = { label: string; children: React.ReactNode };
+export type ResultRowProps = {
+  avatar?: string;
+  color?: string;
+  icon?: React.ComponentType<{ className?: string }>;
+  title: string;
+  subtitle: string;
+};
+
+// layout/Sidebar (formerly ChatSidebar)
+export type SidebarProps = {
+  activeTab: TabKey;
+  activeConvId: string;
+  onSelect: (c: Conversation) => void;
+  onCompose: () => void;
+};
+
+// layout/DetailPanel
+export type DetailPanelProps = {
+  onClose: () => void;
+  conv: Conversation;
+  channel: Channel;
+};
+
+// chat/MessageThread
+export type MessageThreadProps = {
+  isExternal: boolean;
+};
+export type DotProps = { delay?: number };
+
+// chat/MessageBubble
+export type MessageBubbleProps = { msg: Msg; showAuthor: boolean };
+
+// chat/Composer
+export type ComposerProps = {
+  draft: string;
+  setDraft: (v: string) => void;
+  composerChannel: Channel;
+  setComposerChannel: (c: Channel) => void;
+  effectiveConvChannel: Channel;
+  isExternal: boolean;
+  conv: Conversation;
+};
+export type CompBtnProps = { icon: React.ComponentType<{ className?: string }> };
+
+// chat/ConversationHeader
+export type ConversationHeaderProps = {
+  conv: Conversation;
+  effectiveConvChannel: Channel;
+  isExternal: boolean;
+  callPopoverOpen: boolean;
+  setCallPopoverOpen: (v: boolean | ((prev: boolean) => boolean)) => void;
+  onStartCall: (kind: CallKind, conv: Conversation) => void;
+  onChannelChange: (c: Channel) => void;
+  detailOpen: boolean;
+  setDetailOpen: (v: boolean | ((prev: boolean) => boolean)) => void;
+};
+export type IconBtnProps = {
+  icon: React.ComponentType<{ className?: string }>;
+  onClick?: () => void;
+  active?: boolean;
+};
+
+// chat/ChannelToggle
+export type ChannelToggleProps = {
+  value: Channel;
+  onChange: (c: Channel) => void;
+  disabledChannel?: Channel;
+  size?: "sm" | "md";
+};
+
+// chat/ContextCard
+export type ContextPillProps = { label: string; value: string };
+
+// chat/NewConversationModal
+export type NewConversationModalProps = { onClose: () => void };
+
+// people/PeopleScreen
+export type PeopleScreenProps = { tab: PeopleTab; setTab: (t: PeopleTab) => void };
+
+// people/PeopleList
+export type PeopleListProps = {
+  tab: PeopleTab;
+  selected: PersonRow | null;
+  onSelect: (p: PersonRow) => void;
+};
+export type StatusTextProps = { status: PresenceStatus };
+
+// people/PersonDetail (formerly PersonDetailPanel)
+export type PersonDetailProps = { person: PersonRow; onClose: () => void };
+export type FieldProps = { label: string; value: string };
+export type ActionBtnProps = {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  primary?: boolean;
+};
+
+// people/AddPersonModal
+export type AddPersonModalProps = { open: boolean };
+export type MenuItemProps = { icon: React.ComponentType<{ className?: string }>; label: string };
+
+// files/FilesScreen
+export type FilesScreenProps = { tab: FilesTab; setTab: (t: FilesTab) => void };
+
+// files/FileList
+export type FileListProps = {
+  tab: FilesTab;
+  view: "list" | "grid";
+  selected: FileItem | null;
+  onSelect: (f: FileItem) => void;
+};
+
+// files/FileDetail
+export type FileDetailProps = { file: FileItem; onClose: () => void };
+
+// files/FileIcon
+export type FileIconProps = { kind: FileKind; large?: boolean };
+
+// calls/CallTypePopover
+export type CallTypePopoverProps = {
+  conv: Conversation;
+  onPick: (k: CallKind) => void;
+  onClose: () => void;
+};
+
+// calls/IncomingCallOverlay
+export type IncomingCallOverlayProps = {
+  call: IncomingCall;
+  onAccept: () => void;
+  onDecline: () => void;
+};
+
+// calls/CallTimer
+export type CallTimerProps = { startedAt: number };
+
+// calls/ActiveCallOverlay
+export type ActiveCallOverlayProps = {
+  call: ActiveCall;
+  onUpdate: (patch: Partial<ActiveCall>) => void;
+  onEnd: () => void;
+};
+
+// calls/CallControls
+export type CallControlsProps = {
+  call: ActiveCall;
+  onUpdate: (patch: Partial<ActiveCall>) => void;
+  onEnd: () => void;
+  variant: "full" | "minimized";
+};
+export type CallCtrlProps = {
+  icon: React.ComponentType<{ className?: string }>;
+  label?: string;
+  active?: boolean;
+  onClick?: () => void;
+  small?: boolean;
+};
+
+// settings/*
+export type SettingRowProps = { label: string; hint?: string; children: React.ReactNode };
+export type TextFieldProps = { value: string };
+export type SelectFieldProps = { value: string; options: string[] };
+
+// profile/ProfileMenu
+export type ProfileMenuProps = { open: boolean; onOpenChange: (v: boolean) => void };
+export type ProfileMenuItemProps = {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+};
+
+/* ============ Shared ui/ atom prop types ============ */
+
+export type PresenceDotProps = { status: PresenceStatus; className?: string };
+export type RoleBadgeProps = { role: string };
+export type ToggleRowProps = { label: string; defaultOn?: boolean };
