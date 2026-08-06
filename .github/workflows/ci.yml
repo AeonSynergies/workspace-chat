@@ -28,6 +28,23 @@ jobs:
       - name: Install dependencies
         run: pnpm install
 
+      - name: Install backend dependencies
+        run: pnpm install
+        working-directory: backend
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+        working-directory: backend
+        env:
+          DATABASE_URL: "postgresql://user:password@localhost:5432/workspace_chat"
+
+      - name: Backend type check
+        run: pnpm typecheck
+        working-directory: backend
+
+      # The frontend's src/lib/api.ts type-imports backend/src/trpc/router.ts
+      # for end-to-end tRPC types, so the frontend type check transitively
+      # needs the backend's dependencies and generated Prisma client above.
       - name: Type check
         run: pnpm tsc --noEmit
 

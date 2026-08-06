@@ -1,0 +1,46 @@
+import "dotenv/config";
+import express from "express";
+import cors from "cors";
+import { createServer } from "node:http";
+import { createExpressMiddleware } from "@trpc/server/adapters/express";
+import { appRouter } from "./trpc/router.js";
+import { createContext } from "./trpc/context.js";
+import { authRouter } from "./modules/auth/router.js";
+import { attachmentsRouter } from "./modules/messages/attachments.js";
+import { smsWebhookRouter } from "./modules/sms/webhook.js";
+import { initSocketServer } from "./lib/socket.js";
+import "./modules/notifications/worker.js";
+
+const corsOrigins = (process.env.CORS_ORIGINS ?? "http://localhost:3000").split(",");
+
+const app = express();
+
+app.use(cors({ origin: corsOrigins, credentials: true }));
+
+// Twilio posts form-encoded webhooks; everything else in this API is JSON.
+app.use("/sms", express.urlencoded({ extended: false }), smsWebhookRouter);
+
+app.use(express.json());
+
+app.get("/health", (_req, res) => {
+  res.json({ status: "ok" });
+});
+
+app.use("/auth", authRouter);
+app.use("/messages", attachmentsRouter);
+
+app.use(
+  "/trpc",
+  createExpressMiddleware({
+    router: appRouter,
+    createContext,
+  }),
+);
+
+const httpServer = createServer(app);
+initSocketServer(httpServer, corsOrigins);
+
+const port = Number(process.env.PORT ?? 4000);
+httpServer.listen(port, () => {
+  console.log(`Workspace Chat backend listening on :${port}`);
+});

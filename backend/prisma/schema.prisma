@@ -1,0 +1,268 @@
+// Data model derived from the frontend's src/types/index.ts and Phase 1 mock
+// data (no CLAUDE.md exists in this repo to copy an "exact" model from — see
+// PR notes). Covers the 11 requested models plus one addition, `Session`,
+// needed to back JWT refresh-token rotation and multi-account support.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum WorkspaceRole {
+  ADMIN
+  AUTH_USER
+  MEMBER
+  EXTERNAL
+}
+
+enum PresenceStatus {
+  ONLINE
+  AWAY
+  OFFLINE
+}
+
+enum Channel {
+  INAPP
+  SMS
+}
+
+enum ConversationType {
+  PERSON
+  GROUP
+  BROADCAST
+  EXTERNAL
+}
+
+enum MessageStatus {
+  SENT
+  DELIVERED
+  READ
+}
+
+enum NotificationType {
+  REPLY
+  MESSAGE
+  MENTION
+  SYSTEM
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  initials     String
+  color        String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships         WorkspaceMember[]
+  conversationMembers ConversationMember[]
+  messages            Message[]
+  reactions           Reaction[]
+  auditLogs           AuditLog[]
+  sessions            Session[]
+  notifications       Notification[]
+}
+
+// Refresh-token store backing "POST /auth/refresh" rotation and multi-account
+// (multiple concurrent sessions per user). Not one of the 11 named models,
+// but required for the auth behavior Phase 2 asks for.
+model Session {
+  id           String    @id @default(cuid())
+  userId       String
+  refreshToken String    @unique
+  deviceLabel  String?
+  userAgent    String?
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Workspace {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  color     String
+  initials  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members       WorkspaceMember[]
+  contacts      Contact[]
+  conversations Conversation[]
+  integrations  Integration[]
+  auditLogs     AuditLog[]
+}
+
+model WorkspaceMember {
+  id          String         @id @default(cuid())
+  userId      String
+  workspaceId String
+  role        WorkspaceRole  @default(MEMBER)
+  presence    PresenceStatus @default(OFFLINE)
+  channel     String?
+  joinedAt    DateTime       @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workspaceId])
+  @@index([workspaceId])
+}
+
+model Contact {
+  id          String    @id @default(cuid())
+  workspaceId String
+  name        String
+  phone       String
+  status      String
+  invitedAt   DateTime?
+  color       String
+  initials    String
+  createdAt   DateTime  @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+}
+
+model Conversation {
+  id             String           @id @default(cuid())
+  workspaceId    String
+  name           String
+  type           ConversationType
+  defaultChannel Channel          @default(INAPP)
+  initials       String
+  color          String
+  subtitle       String?
+  isExternal     Boolean          @default(false)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  workspace Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  members   ConversationMember[]
+  messages  Message[]
+
+  @@index([workspaceId])
+}
+
+model ConversationMember {
+  id             String    @id @default(cuid())
+  conversationId String
+  userId         String
+  unreadCount    Int       @default(0)
+  lastReadAt     DateTime?
+  joinedAt       DateTime  @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+}
+
+model Message {
+  id             String        @id @default(cuid())
+  conversationId String
+  authorId       String?
+  channel        Channel
+  text           String
+  status         MessageStatus @default(SENT)
+  replyToId      String?
+  createdAt      DateTime      @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  author       User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  replyTo      Message?      @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies      Message[]     @relation("MessageReplies")
+  attachments  Attachment[]
+  reactions    Reaction[]
+
+  @@index([conversationId])
+  @@index([replyToId])
+}
+
+model Attachment {
+  id        String   @id @default(cuid())
+  messageId String
+  name      String
+  url       String
+  mimeType  String
+  size      Int
+  kind      String
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+}
+
+model Reaction {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, emoji])
+  @@index([messageId])
+}
+
+model Integration {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  provider    String
+  status      String   @default("connected")
+  config      Json?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+}
+
+// Not one of the 11 named models — added so notifications/service.ts has
+// somewhere to persist read/unread state for the frontend's NotificationsPanel
+// (the panel's items don't correspond to any of the requested models).
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  body      String
+  sourceRef String?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  workspaceId String
+  actorId     String?
+  action      String
+  target      String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor     User?     @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId])
+}
