@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Search, Filter, List as ListIcon, LayoutGrid, Upload } from "lucide-react";
-import { FILES_SUB_TABS } from "@/components/layout/Rail";
+import { FILES_SUB_TABS } from "@/components/layout/Rail.constants";
 import { FileList } from "@/components/files/FileList";
 import { FileDetail } from "@/components/files/FileDetail";
 import type { FilesScreenProps, FileItem } from "@/types";

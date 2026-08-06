@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { X, Smartphone, MessageSquare, AtSign as AtIcon } from "lucide-react";
 import { PresenceDot } from "@/components/ui/presence-dot";
-import { MEMBERS, CONTACTS } from "@/components/people/PeopleList";
+import { MEMBERS, CONTACTS } from "@/components/people/PeopleList.constants";
 import type { NewConversationModalProps, Channel } from "@/types";
 
 export function NewConversationModal({ onClose }: NewConversationModalProps) {
