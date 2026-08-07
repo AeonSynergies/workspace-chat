@@ -1,6 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
+import helmet from "helmet";
 import { createServer } from "node:http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter } from "./trpc/router.js";
@@ -15,6 +16,7 @@ const corsOrigins = (process.env.CORS_ORIGINS ?? "http://localhost:3000").split(
 
 const app = express();
 
+app.use(helmet());
 app.use(cors({ origin: corsOrigins, credentials: true }));
 
 // Twilio posts form-encoded webhooks; everything else in this API is JSON.
@@ -40,7 +42,7 @@ app.use(
 const httpServer = createServer(app);
 initSocketServer(httpServer, corsOrigins);
 
-const port = Number(process.env.PORT ?? 4000);
+const port = Number(process.env.PORT ?? 3001);
 httpServer.listen(port, () => {
   console.log(`Workspace Chat backend listening on :${port}`);
 });

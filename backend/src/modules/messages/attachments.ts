@@ -5,7 +5,7 @@ import { Router } from "express";
 import multer from "multer";
 import { prisma } from "../../lib/prisma.js";
 import { uploadAttachment } from "../../lib/s3.js";
-import { requireAuth, type AuthenticatedRequest } from "../auth/middleware.js";
+import { verifyToken, type AuthenticatedRequest } from "../auth/middleware.js";
 import { getSocketServer, conversationRoom } from "../../lib/socket.js";
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
@@ -21,7 +21,7 @@ function classifyKind(mimeType: string): "image" | "doc" | "sheet" | "other" {
 
 attachmentsRouter.post(
   "/:messageId/attachments",
-  requireAuth,
+  verifyToken,
   upload.single("file"),
   async (req: AuthenticatedRequest, res) => {
     if (!req.file) {
