@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Search, Filter, Plus, ChevronDown } from "lucide-react";
-import { PEOPLE_SUB_TABS } from "@/components/layout/Rail";
+import { PEOPLE_SUB_TABS } from "@/components/layout/Rail.constants";
 import { PeopleList } from "@/components/people/PeopleList";
 import { PersonDetail } from "@/components/people/PersonDetail";
 import { AddPersonModal } from "@/components/people/AddPersonModal";

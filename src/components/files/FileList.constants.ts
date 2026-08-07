@@ -1,0 +1,58 @@
+import type { FileItem } from "@/types";
+
+export const FILES: FileItem[] = [
+  {
+    name: "Interview_Prep.pdf",
+    type: "PDF",
+    size: "245 KB",
+    by: "You",
+    convo: "Sarah Johnson",
+    date: "Today",
+    kind: "doc",
+  },
+  {
+    name: "route-map.jpg",
+    type: "Image",
+    size: "1.2 MB",
+    by: "Mike Torres",
+    convo: "Dispatch Team",
+    date: "Yesterday",
+    kind: "image",
+  },
+  {
+    name: "Q3_Report.xlsx",
+    type: "Excel",
+    size: "88 KB",
+    by: "Alex Rivera",
+    convo: "#all-hands",
+    date: "Mon",
+    kind: "sheet",
+  },
+  {
+    name: "archive.zip",
+    type: "ZIP",
+    size: "4.1 MB",
+    by: "Dan Kim",
+    convo: "Fleet Ops",
+    date: "Fri",
+    kind: "other",
+  },
+  {
+    name: "onboarding-v3.fig",
+    type: "Figma",
+    size: "2.4 MB",
+    by: "Maya Chen",
+    convo: "Design Crit",
+    date: "Wed",
+    kind: "doc",
+  },
+  {
+    name: "team-photo.jpg",
+    type: "Image",
+    size: "3.0 MB",
+    by: "Priya Raman",
+    convo: "All Hands",
+    date: "Tue",
+    kind: "image",
+  },
+];

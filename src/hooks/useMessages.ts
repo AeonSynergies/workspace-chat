@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { CONVERSATIONS } from "@/components/layout/Sidebar";
+import { CONVERSATIONS } from "@/components/layout/Sidebar.constants";
 import type { Channel, Conversation } from "@/types";
 
 export function useMessages() {

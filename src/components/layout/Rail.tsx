@@ -1,51 +1,15 @@
 import {
   MessageCircle,
   Users,
-  Megaphone,
-  UserCircle2,
-  UserCheck,
-  BookUser,
   Files as FilesIcon,
-  FileText,
-  Image as ImageIcon,
-  FileArchive,
   Settings as SettingsIcon,
   ArrowLeftRight,
   UserPlus,
   Check,
 } from "lucide-react";
 import { PresenceDot } from "@/components/ui/presence-dot";
-import type {
-  RailProps,
-  SubGroupProps,
-  SubIconProps,
-  RailIconProps,
-  TabMeta,
-  TabKey,
-  PeopleTab,
-  FilesTab,
-  Account,
-} from "@/types";
-
-export const CHAT_SUB_TABS: TabMeta<TabKey>[] = [
-  { key: "dms", label: "DMs", icon: MessageCircle, badge: 2 },
-  { key: "groups", label: "Groups", icon: Users, badge: 5 },
-  { key: "broadcast", label: "Cast", icon: Megaphone },
-  { key: "people", label: "Ppl", icon: UserCircle2 },
-];
-
-export const PEOPLE_SUB_TABS: TabMeta<PeopleTab>[] = [
-  { key: "members", label: "Mem", icon: Users },
-  { key: "guests", label: "Guest", icon: UserCheck },
-  { key: "contacts", label: "Cont", icon: BookUser },
-];
-
-export const FILES_SUB_TABS: TabMeta<FilesTab>[] = [
-  { key: "all", label: "All", icon: FilesIcon },
-  { key: "images", label: "Img", icon: ImageIcon },
-  { key: "docs", label: "Docs", icon: FileText },
-  { key: "other", label: "Other", icon: FileArchive },
-];
+import { CHAT_SUB_TABS, PEOPLE_SUB_TABS, FILES_SUB_TABS } from "@/components/layout/Rail.constants";
+import type { RailProps, SubGroupProps, SubIconProps, RailIconProps, Account } from "@/types";
 
 const ACCOUNTS: Account[] = [
   {
