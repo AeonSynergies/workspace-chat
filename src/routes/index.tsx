@@ -15,7 +15,10 @@ import { SettingsScreen } from "@/components/settings/SettingsScreen";
 import { IncomingCallOverlay } from "@/components/calls/IncomingCallOverlay";
 import { ActiveCallOverlay } from "@/components/calls/ActiveCallOverlay";
 import { useMessages } from "@/hooks/useMessages";
+import { useTyping } from "@/hooks/useTyping";
+import { usePresence } from "@/hooks/usePresence";
 import { useCall } from "@/hooks/useCall";
+import { connectSocket, disconnectSocket } from "@/lib/socket";
 import type { RailMode, TabKey, PeopleTab, FilesTab } from "@/types";
 
 export const Route = createFileRoute("/")({
@@ -53,7 +56,23 @@ function WorkspaceApp() {
     draft,
     setDraft,
     selectConversation,
+    messages,
+    loading,
+    hasMore,
+    loadOlderMessages,
+    sendMessage,
   } = useMessages();
+
+  const { typingUserIds, notifyTyping } = useTyping(activeConvId);
+  const { statusFor } = usePresence();
+
+  // Connects once for the lifetime of the app shell; each hook above
+  // (useMessages, usePresence, useTyping) grabs the same socket instance via
+  // getSocket() rather than opening its own connection.
+  useEffect(() => {
+    connectSocket();
+    return () => disconnectSocket();
+  }, []);
 
   const {
     callPopoverOpen,
@@ -184,11 +203,21 @@ function WorkspaceApp() {
                 }}
                 detailOpen={detailOpen}
                 setDetailOpen={setDetailOpen}
+                presenceStatus={statusFor(activeConvId)}
               />
 
-              <MessageThread isExternal={isExternal} />
+              <MessageThread
+                isExternal={isExternal}
+                messages={messages}
+                loading={loading}
+                hasMore={hasMore}
+                onLoadOlder={loadOlderMessages}
+                typingCount={typingUserIds.length}
+              />
 
               <Composer
+                onSend={sendMessage}
+                onTyping={notifyTyping}
                 draft={draft}
                 setDraft={setDraft}
                 composerChannel={composerChannel}

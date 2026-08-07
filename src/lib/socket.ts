@@ -5,15 +5,61 @@ import { API_URL, getAccessToken } from "./auth";
 // Payload shapes are kept structural/minimal here rather than importing the
 // backend's Prisma types, so the frontend isn't coupled to the generated
 // Prisma Client.
+export type ServerMessage = {
+  id: string;
+  conversationId: string;
+  authorId: string | null;
+  channel: "INAPP" | "SMS";
+  text: string;
+  status: "SENT" | "DELIVERED" | "READ";
+  replyToId: string | null;
+  createdAt: string;
+  author?: { id: string; name: string; initials: string; color: string } | null;
+  attachments?: unknown[];
+  reactions?: { id: string; messageId: string; userId: string; emoji: string }[];
+};
+
 export type ServerToClientEvents = {
-  "message:new": (message: { id: string; conversationId: string; text: string }) => void;
-  "message:reaction": (reaction: { id: string; messageId: string; emoji: string }) => void;
+  "message:new": (message: ServerMessage) => void;
+  "message:updated": (message: ServerMessage) => void;
+  "message:reaction": (payload: {
+    reaction: { messageId: string; userId: string; emoji: string };
+    removed: boolean;
+  }) => void;
+  "typing:start": (payload: { conversationId: string; userId: string }) => void;
+  "typing:stop": (payload: { conversationId: string; userId: string }) => void;
+  "presence:update": (payload: {
+    workspaceId: string;
+    userId: string;
+    status: "online" | "away" | "offline";
+    lastSeen: string;
+  }) => void;
+  "conversation:updated": (payload: {
+    conversationId: string;
+    unreadCount: number;
+    lastMessage?: { text: string; createdAt: string };
+  }) => void;
+  "conversation:channel-changed": (payload: {
+    conversationId: string;
+    channel: "INAPP" | "SMS";
+    changedAt: string;
+  }) => void;
   "attachment:new": (attachment: { id: string; messageId: string; url: string }) => void;
 };
 
 export type ClientToServerEvents = {
   "conversation:join": (conversationId: string) => void;
   "conversation:leave": (conversationId: string) => void;
+  "message:send": (data: {
+    conversationId: string;
+    channel: "INAPP" | "SMS";
+    text: string;
+    replyToId?: string;
+  }) => void;
+  "message:read": (data: { conversationId: string }) => void;
+  "typing:start": (data: { conversationId: string }) => void;
+  "typing:stop": (data: { conversationId: string }) => void;
+  "presence:heartbeat": (data?: { status?: "online" | "away" }) => void;
 };
 
 export type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;

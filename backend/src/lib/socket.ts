@@ -1,6 +1,13 @@
 import type { Server as HttpServer } from "node:http";
-import { Server as SocketIOServer } from "socket.io";
+import { Server as SocketIOServer, type Socket } from "socket.io";
 import { verifyAccessToken } from "../modules/auth/service.js";
+import { prisma } from "./prisma.js";
+// Circular by design: these modules emit through getSocketServer()/room
+// helpers exported below. Safe because every cross-reference here resolves
+// to a hoisted `function` declaration, never a `const`, so it's already
+// bound by the time any of these modules' top-level code runs.
+import { createMessage, markConversationRead } from "../modules/messages/service.js";
+import * as presence from "../modules/members/presence.js";
 
 let io: SocketIOServer | undefined;
 
@@ -24,15 +31,90 @@ export function initSocketServer(httpServer: HttpServer, corsOrigins: string[]):
   });
 
   io.on("connection", (socket) => {
-    socket.on("conversation:join", (conversationId: string) => {
-      socket.join(conversationRoom(conversationId));
-    });
-    socket.on("conversation:leave", (conversationId: string) => {
-      socket.leave(conversationRoom(conversationId));
-    });
+    void handleConnection(socket);
   });
 
   return io;
+}
+
+async function handleConnection(socket: Socket): Promise<void> {
+  const userId: string = socket.data.userId;
+
+  socket.join(userRoom(userId));
+
+  // The frontend has no multi-workspace switcher wired up yet, so this
+  // assumes a single workspace per user (their first membership) - the same
+  // simplification the rest of Phase 3 makes.
+  const membership = await prisma.workspaceMember.findFirst({ where: { userId } });
+  const workspaceId = membership?.workspaceId ?? null;
+  socket.data.workspaceId = workspaceId;
+
+  if (workspaceId) {
+    socket.join(workspaceRoom(workspaceId));
+    await presence.setPresence(workspaceId, userId, "online");
+  }
+
+  const memberships = await prisma.conversationMember.findMany({
+    where: { userId },
+    select: { conversationId: true },
+  });
+  for (const { conversationId } of memberships) {
+    socket.join(conversationRoom(conversationId));
+  }
+
+  socket.on("conversation:join", (conversationId: string) => {
+    socket.join(conversationRoom(conversationId));
+  });
+  socket.on("conversation:leave", (conversationId: string) => {
+    socket.leave(conversationRoom(conversationId));
+  });
+
+  socket.on(
+    "message:send",
+    (data: {
+      conversationId: string;
+      channel: "INAPP" | "SMS";
+      text: string;
+      replyToId?: string;
+    }) => {
+      createMessage({ ...data, authorId: userId }).catch((err) => {
+        console.error("message:send failed:", err);
+      });
+    },
+  );
+
+  socket.on("message:read", (data: { conversationId: string }) => {
+    markConversationRead(data.conversationId, userId).catch((err) => {
+      console.error("message:read failed:", err);
+    });
+  });
+
+  socket.on("typing:start", (data: { conversationId: string }) => {
+    socket.to(conversationRoom(data.conversationId)).emit("typing:start", {
+      conversationId: data.conversationId,
+      userId,
+    });
+  });
+  socket.on("typing:stop", (data: { conversationId: string }) => {
+    socket.to(conversationRoom(data.conversationId)).emit("typing:stop", {
+      conversationId: data.conversationId,
+      userId,
+    });
+  });
+
+  socket.on("presence:heartbeat", (data?: { status?: "online" | "away" }) => {
+    if (!workspaceId) return;
+    presence.setPresence(workspaceId, userId, data?.status ?? "online").catch((err) => {
+      console.error("presence:heartbeat failed:", err);
+    });
+  });
+
+  socket.on("disconnect", () => {
+    if (!workspaceId) return;
+    presence.markOffline(workspaceId, userId).catch((err) => {
+      console.error("presence markOffline on disconnect failed:", err);
+    });
+  });
 }
 
 export function getSocketServer(): SocketIOServer {
@@ -46,4 +128,8 @@ export function conversationRoom(conversationId: string): string {
 
 export function userRoom(userId: string): string {
   return `user:${userId}`;
+}
+
+export function workspaceRoom(workspaceId: string): string {
+  return `workspace:${workspaceId}`;
 }

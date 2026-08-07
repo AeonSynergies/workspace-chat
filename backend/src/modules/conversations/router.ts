@@ -35,4 +35,10 @@ export const conversationsRouter = router({
   markRead: protectedProcedure
     .input(z.object({ conversationId: z.string() }))
     .mutation(({ input, ctx }) => conversationsService.markRead(input.conversationId, ctx.user.id)),
+
+  updateChannel: protectedProcedure
+    .input(z.object({ conversationId: z.string(), channel: channelSchema }))
+    .mutation(({ input }) =>
+      conversationsService.updateChannel(input.conversationId, input.channel),
+    ),
 });

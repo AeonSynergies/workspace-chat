@@ -14,7 +14,9 @@ export function ConversationHeader({
   onChannelChange,
   detailOpen,
   setDetailOpen,
+  presenceStatus,
 }: ConversationHeaderProps) {
+  const displayPresence = presenceStatus ?? conv.presence;
   return (
     <div className="flex h-[50px] shrink-0 items-center gap-3 border-b px-4">
       <div className="relative shrink-0">
@@ -24,9 +26,9 @@ export function ConversationHeader({
         >
           {conv.type === "broadcast" ? <Megaphone className="h-4 w-4" /> : conv.initials}
         </div>
-        {conv.presence && (
+        {displayPresence && (
           <PresenceDot
-            status={conv.presence}
+            status={displayPresence}
             className="absolute -bottom-0.5 -right-0.5 ring-2 ring-card"
           />
         )}

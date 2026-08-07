@@ -1,74 +1,26 @@
+import type { UIEvent } from "react";
 import { Info } from "lucide-react";
 import { ContextCard } from "@/components/chat/ContextCard";
 import { MessageBubble } from "@/components/chat/MessageBubble";
 import type { MessageThreadProps, DotProps, Msg } from "@/types";
 
-const THREAD: Msg[] = [
-  {
-    id: "m1",
-    from: "them",
-    author: "Maya Chen",
-    text: "Hey! Did you get a chance to look at the new onboarding flow?",
-    time: "9:12 AM",
-    channel: "inapp",
-  },
-  {
-    id: "m2",
-    from: "them",
-    text: "I left a few comments in Figma but happy to walk through it live.",
-    time: "9:12 AM",
-    channel: "inapp",
-  },
-  {
-    id: "m3",
-    from: "me",
-    text: "Yes — looks great overall. The empty state is so much cleaner now.",
-    time: "9:14 AM",
-    channel: "inapp",
-    status: "read",
-    reactions: [
-      { emoji: "🔥", count: 2 },
-      { emoji: "👏", count: 1 },
-    ],
-  },
-  {
-    id: "m4",
-    from: "me",
-    text: "One nit: the channel toggle could use a tooltip explaining the SMS option.",
-    time: "9:14 AM",
-    channel: "inapp",
-    status: "read",
-    replies: { count: 3, names: "Priya, Jordan +1" },
-  },
-  {
-    id: "div1",
-    from: "them",
-    text: "",
-    time: "",
-    channel: "sms",
-    divider: { channel: "sms", time: "10:15 AM" },
-  },
-  {
-    id: "m5",
-    from: "them",
-    author: "Maya Chen",
-    text: "Stepping out — texting from my phone. Did the driver confirm pickup?",
-    time: "10:15 AM",
-    channel: "sms",
-  },
-  {
-    id: "m6",
-    from: "me",
-    text: "Yep, confirmed for 2pm. I'll loop Jordan in.",
-    time: "10:17 AM",
-    channel: "sms",
-    status: "delivered",
-  },
-];
+const SCROLL_TOP_THRESHOLD_PX = 40;
 
-export function MessageThread({ isExternal }: MessageThreadProps) {
+export function MessageThread({
+  isExternal,
+  messages,
+  loading,
+  hasMore,
+  onLoadOlder,
+  typingCount,
+}: MessageThreadProps) {
+  const handleScroll = (e: UIEvent<HTMLDivElement>) => {
+    if (!hasMore || loading) return;
+    if (e.currentTarget.scrollTop <= SCROLL_TOP_THRESHOLD_PX) onLoadOlder();
+  };
+
   return (
-    <div className="flex-1 overflow-y-auto bg-surface px-4 py-4 space-y-2">
+    <div className="flex-1 overflow-y-auto bg-surface px-4 py-4 space-y-2" onScroll={handleScroll}>
       <ContextCard />
 
       {isExternal && (
@@ -84,7 +36,11 @@ export function MessageThread({ isExternal }: MessageThreadProps) {
       )}
 
       <div className="max-w-2xl mx-auto space-y-1">
-        {THREAD.map((m, i) => {
+        {loading && messages.length === 0 && (
+          <div className="text-center text-[12px] text-text-3 py-4">Loading messages…</div>
+        )}
+
+        {messages.map((m: Msg, i: number) => {
           if (m.divider) {
             const teal = m.divider.channel === "sms";
             return (
@@ -97,22 +53,23 @@ export function MessageThread({ isExternal }: MessageThreadProps) {
               </div>
             );
           }
-          const prev = THREAD[i - 1];
+          const prev = messages[i - 1];
           const showAuthor = m.from === "them" && (!prev || prev.from !== "them" || !!prev.divider);
           return <MessageBubble key={m.id} msg={m} showAuthor={showAuthor} />;
         })}
 
-        <div className="flex items-center gap-2 pt-2 pl-2">
-          <div className="grid h-6 w-6 place-items-center rounded-full bg-[#1558D0] text-white text-[10px] font-semibold">
-            MC
+        {typingCount > 0 && (
+          <div className="flex items-center gap-2 pt-2 pl-2">
+            <div className="flex items-center gap-1.5 rounded-pill bg-card border px-3 py-1.5">
+              <Dot />
+              <Dot delay={0.15} />
+              <Dot delay={0.3} />
+            </div>
+            <span className="text-[11px] text-text-3">
+              {typingCount === 1 ? "Someone is typing…" : `${typingCount} people are typing…`}
+            </span>
           </div>
-          <div className="flex items-center gap-1.5 rounded-pill bg-card border px-3 py-1.5">
-            <Dot />
-            <Dot delay={0.15} />
-            <Dot delay={0.3} />
-          </div>
-          <span className="text-[11px] text-text-3">Maya is typing…</span>
-        </div>
+        )}
       </div>
     </div>
   );
