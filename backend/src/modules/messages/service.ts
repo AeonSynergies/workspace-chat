@@ -1,18 +1,10 @@
 import { prisma } from "../../lib/prisma.js";
-import type { Channel } from "@prisma/client";
-import { getSocketServer, conversationRoom } from "../../lib/socket.js";
+import type { Channel, MessageStatus } from "@prisma/client";
+import { getSocketServer, conversationRoom, userRoom } from "../../lib/socket.js";
 
-export async function listMessages(conversationId: string, cursor?: string, limit = 50) {
-  return prisma.message.findMany({
-    where: { conversationId },
-    include: { author: true, attachments: true, reactions: true },
-    orderBy: { createdAt: "asc" },
-    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-    take: limit,
-  });
-}
+const MESSAGE_INCLUDE = { author: true, attachments: true, reactions: true } as const;
 
-export type SendMessageInput = {
+export type CreateMessageInput = {
   conversationId: string;
   authorId: string;
   channel: Channel;
@@ -20,10 +12,10 @@ export type SendMessageInput = {
   replyToId?: string;
 };
 
-export async function sendMessage(input: SendMessageInput) {
+export async function createMessage(input: CreateMessageInput) {
   const message = await prisma.message.create({
     data: input,
-    include: { author: true, attachments: true, reactions: true },
+    include: MESSAGE_INCLUDE,
   });
 
   await prisma.conversationMember.updateMany({
@@ -32,7 +24,66 @@ export async function sendMessage(input: SendMessageInput) {
   });
 
   getSocketServer().to(conversationRoom(input.conversationId)).emit("message:new", message);
+  await emitConversationUpdate(input.conversationId, message);
   return message;
+}
+
+// No cursor: latest `limit` messages (initial thread view). With cursor (the
+// oldest message id currently loaded on the client): the next-older batch —
+// fetched descending from just before that id, then reversed back to
+// ascending order — backing "load older on scroll to top" infinite scroll.
+export async function getMessages(conversationId: string, limit = 50, cursor?: string) {
+  const rows = await prisma.message.findMany({
+    where: { conversationId },
+    include: MESSAGE_INCLUDE,
+    orderBy: { createdAt: "desc" },
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    take: limit,
+  });
+  return rows.reverse();
+}
+
+export async function updateMessageStatus(messageId: string, status: MessageStatus) {
+  const message = await prisma.message.update({
+    where: { id: messageId },
+    data: { status },
+    include: MESSAGE_INCLUDE,
+  });
+  getSocketServer().to(conversationRoom(message.conversationId)).emit("message:updated", message);
+  return message;
+}
+
+// Backs the client's "message:read" socket event: marks every not-yet-read
+// message in the conversation as read for this user, zeroes their unread
+// count, and notifies both the sender (message:updated, so their bubble
+// shows "Read") and the reader themself (conversation:updated).
+export async function markConversationRead(conversationId: string, userId: string) {
+  const unread = await prisma.message.findMany({
+    where: { conversationId, authorId: { not: userId }, status: { not: "READ" } },
+    select: { id: true },
+  });
+
+  if (unread.length > 0) {
+    await prisma.message.updateMany({
+      where: { id: { in: unread.map((m) => m.id) } },
+      data: { status: "READ" },
+    });
+  }
+
+  await prisma.conversationMember.updateMany({
+    where: { conversationId, userId },
+    data: { unreadCount: 0, lastReadAt: new Date() },
+  });
+
+  const io = getSocketServer();
+  for (const { id } of unread) {
+    const message = await prisma.message.findUniqueOrThrow({
+      where: { id },
+      include: MESSAGE_INCLUDE,
+    });
+    io.to(conversationRoom(conversationId)).emit("message:updated", message);
+  }
+  io.to(userRoom(userId)).emit("conversation:updated", { conversationId, unreadCount: 0 });
 }
 
 export async function addReaction(messageId: string, userId: string, emoji: string) {
@@ -42,6 +93,66 @@ export async function addReaction(messageId: string, userId: string, emoji: stri
     create: { messageId, userId, emoji },
   });
   const message = await prisma.message.findUniqueOrThrow({ where: { id: messageId } });
-  getSocketServer().to(conversationRoom(message.conversationId)).emit("message:reaction", reaction);
+  getSocketServer()
+    .to(conversationRoom(message.conversationId))
+    .emit("message:reaction", { reaction, removed: false });
   return reaction;
+}
+
+export async function removeReaction(messageId: string, userId: string, emoji: string) {
+  const message = await prisma.message.findUniqueOrThrow({ where: { id: messageId } });
+  await prisma.reaction.deleteMany({ where: { messageId, userId, emoji } });
+  getSocketServer()
+    .to(conversationRoom(message.conversationId))
+    .emit("message:reaction", { reaction: { messageId, userId, emoji }, removed: true });
+}
+
+export type CreateThreadReplyInput = {
+  parentMessageId: string;
+  authorId: string;
+  channel: Channel;
+  text: string;
+};
+
+export async function createThreadReply(input: CreateThreadReplyInput) {
+  const parent = await prisma.message.findUniqueOrThrow({
+    where: { id: input.parentMessageId },
+  });
+  return createMessage({
+    conversationId: parent.conversationId,
+    authorId: input.authorId,
+    channel: input.channel,
+    text: input.text,
+    replyToId: input.parentMessageId,
+  });
+}
+
+export async function getThreadReplies(parentMessageId: string) {
+  return prisma.message.findMany({
+    where: { replyToId: parentMessageId },
+    include: MESSAGE_INCLUDE,
+    orderBy: { createdAt: "asc" },
+  });
+}
+
+// Notifies each conversation member's personal room (not the shared
+// conversation room, since unread counts are per-member) with their own
+// current unread count and a preview of the new message — backs the
+// frontend Sidebar's live preview/unread badge.
+async function emitConversationUpdate(
+  conversationId: string,
+  message: { authorId: string | null; text: string; createdAt: Date },
+): Promise<void> {
+  const members = await prisma.conversationMember.findMany({
+    where: { conversationId },
+    select: { userId: true, unreadCount: true },
+  });
+  const io = getSocketServer();
+  for (const member of members) {
+    io.to(userRoom(member.userId)).emit("conversation:updated", {
+      conversationId,
+      unreadCount: member.userId === message.authorId ? 0 : member.unreadCount,
+      lastMessage: { text: message.text, createdAt: message.createdAt.toISOString() },
+    });
+  }
 }

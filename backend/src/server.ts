@@ -10,6 +10,7 @@ import { authRouter } from "./modules/auth/router.js";
 import { attachmentsRouter } from "./modules/messages/attachments.js";
 import { smsWebhookRouter } from "./modules/sms/webhook.js";
 import { initSocketServer } from "./lib/socket.js";
+import { subscribeToPresenceExpiry } from "./modules/members/presence.js";
 import "./modules/notifications/worker.js";
 
 const corsOrigins = (process.env.CORS_ORIGINS ?? "http://localhost:3000").split(",");
@@ -41,6 +42,9 @@ app.use(
 
 const httpServer = createServer(app);
 initSocketServer(httpServer, corsOrigins);
+subscribeToPresenceExpiry().catch((err) => {
+  console.error("Failed to subscribe to Redis presence expiry events:", err);
+});
 
 const port = Number(process.env.PORT ?? 3001);
 httpServer.listen(port, () => {

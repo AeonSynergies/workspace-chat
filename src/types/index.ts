@@ -242,6 +242,11 @@ export type DetailPanelProps = {
 // chat/MessageThread
 export type MessageThreadProps = {
   isExternal: boolean;
+  messages: Msg[];
+  loading: boolean;
+  hasMore: boolean;
+  onLoadOlder: () => void;
+  typingCount: number;
 };
 export type DotProps = { delay?: number };
 
@@ -257,6 +262,8 @@ export type ComposerProps = {
   effectiveConvChannel: Channel;
   isExternal: boolean;
   conv: Conversation;
+  onSend: (text: string) => void;
+  onTyping: () => void;
 };
 export type CompBtnProps = { icon: React.ComponentType<{ className?: string }> };
 
@@ -271,6 +278,7 @@ export type ConversationHeaderProps = {
   onChannelChange: (c: Channel) => void;
   detailOpen: boolean;
   setDetailOpen: (v: boolean | ((prev: boolean) => boolean)) => void;
+  presenceStatus?: PresenceStatus;
 };
 export type IconBtnProps = {
   icon: React.ComponentType<{ className?: string }>;

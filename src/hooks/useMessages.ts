@@ -1,12 +1,50 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { CONVERSATIONS } from "@/components/layout/Sidebar.constants";
-import type { Channel, Conversation } from "@/types";
+import type { Channel, Conversation, Msg } from "@/types";
+import { trpc } from "@/lib/api";
+import { getSocket, type ServerMessage } from "@/lib/socket";
+import { getSession } from "@/lib/auth";
+
+const PAGE_SIZE = 50;
+
+function toBackendChannel(c: Channel): "INAPP" | "SMS" {
+  return c === "sms" ? "SMS" : "INAPP";
+}
+
+function fromBackendChannel(c: "INAPP" | "SMS"): Channel {
+  return c === "SMS" ? "sms" : "inapp";
+}
+
+function formatTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function toMsg(m: ServerMessage, currentUserId: string | null): Msg {
+  const counts = new Map<string, number>();
+  for (const r of m.reactions ?? []) counts.set(r.emoji, (counts.get(r.emoji) ?? 0) + 1);
+
+  return {
+    id: m.id,
+    from: currentUserId && m.authorId === currentUserId ? "me" : "them",
+    author: m.author?.name,
+    text: m.text,
+    time: formatTime(m.createdAt),
+    channel: fromBackendChannel(m.channel),
+    status: m.status === "READ" ? "read" : m.status === "DELIVERED" ? "delivered" : "sent",
+    reactions: counts.size ? Array.from(counts, ([emoji, count]) => ({ emoji, count })) : undefined,
+  };
+}
 
 export function useMessages() {
   const [activeConvId, setActiveConvId] = useState("1");
-  const [convChannel, setConvChannel] = useState<Channel>("inapp");
+  const [convChannel, setConvChannelState] = useState<Channel>("inapp");
   const [composerChannel, setComposerChannel] = useState<Channel>("inapp");
   const [draft, setDraft] = useState("");
+  const [messages, setMessages] = useState<Msg[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
+  const oldestCursorRef = useRef<string | undefined>(undefined);
+  const currentUserId = getSession()?.user.id ?? null;
 
   const activeConv = useMemo<Conversation>(() => {
     for (const tab of Object.values(CONVERSATIONS))
@@ -20,9 +58,212 @@ export function useMessages() {
   const isExternal = !!activeConv.external;
   const effectiveConvChannel: Channel = isExternal ? "sms" : convChannel;
 
+  // Initial fetch (latest page) whenever the active conversation changes.
+  // Errors are swallowed here rather than surfaced: this UI has no login
+  // screen and no seed data yet, so a real backend will 401 or 404 on the
+  // mock sidebar's conversation ids until those exist — an empty thread is
+  // the right degraded state, not a crash.
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setMessages([]);
+    setHasMore(true);
+    oldestCursorRef.current = undefined;
+
+    trpc.messages.list
+      .query({ conversationId: activeConvId, limit: PAGE_SIZE })
+      .then((rows) => {
+        if (cancelled) return;
+        const typed = rows as unknown as ServerMessage[];
+        setMessages(typed.map((m) => toMsg(m, currentUserId)));
+        oldestCursorRef.current = typed[0]?.id;
+        setHasMore(typed.length === PAGE_SIZE);
+      })
+      .catch((err) => {
+        console.warn("messages.list failed:", err);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeConvId, currentUserId]);
+
+  // Join the conversation's room and wire live listeners for it.
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket) return;
+
+    socket.emit("conversation:join", activeConvId);
+
+    const onNew = (m: ServerMessage) => {
+      if (m.conversationId !== activeConvId) return;
+      setMessages((prev) =>
+        prev.some((existing) => existing.id === m.id) ? prev : [...prev, toMsg(m, currentUserId)],
+      );
+    };
+
+    const onUpdated = (m: ServerMessage) => {
+      if (m.conversationId !== activeConvId) return;
+      setMessages((prev) =>
+        prev.map((existing) => (existing.id === m.id ? toMsg(m, currentUserId) : existing)),
+      );
+    };
+
+    const onReaction = (payload: {
+      reaction: { messageId: string; userId: string; emoji: string };
+      removed: boolean;
+    }) => {
+      setMessages((prev) =>
+        prev.map((existing) => {
+          if (existing.id !== payload.reaction.messageId) return existing;
+          const reactions = existing.reactions ? [...existing.reactions] : [];
+          const idx = reactions.findIndex((r) => r.emoji === payload.reaction.emoji);
+          if (payload.removed) {
+            if (idx >= 0) {
+              const nextCount = reactions[idx].count - 1;
+              if (nextCount <= 0) reactions.splice(idx, 1);
+              else reactions[idx] = { ...reactions[idx], count: nextCount };
+            }
+          } else if (idx >= 0) {
+            reactions[idx] = { ...reactions[idx], count: reactions[idx].count + 1 };
+          } else {
+            reactions.push({ emoji: payload.reaction.emoji, count: 1 });
+          }
+          return { ...existing, reactions: reactions.length ? reactions : undefined };
+        }),
+      );
+    };
+
+    const onChannelChanged = (payload: {
+      conversationId: string;
+      channel: "INAPP" | "SMS";
+      changedAt: string;
+    }) => {
+      if (payload.conversationId !== activeConvId) return;
+      const channel = fromBackendChannel(payload.channel);
+      setConvChannelState(channel);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `divider-${payload.changedAt}`,
+          from: "them",
+          text: "",
+          time: "",
+          channel,
+          divider: { channel, time: formatTime(payload.changedAt) },
+        },
+      ]);
+    };
+
+    socket.on("message:new", onNew);
+    socket.on("message:updated", onUpdated);
+    socket.on("message:reaction", onReaction);
+    socket.on("conversation:channel-changed", onChannelChanged);
+
+    return () => {
+      socket.off("message:new", onNew);
+      socket.off("message:updated", onUpdated);
+      socket.off("message:reaction", onReaction);
+      socket.off("conversation:channel-changed", onChannelChanged);
+      socket.emit("conversation:leave", activeConvId);
+    };
+  }, [activeConvId, currentUserId]);
+
+  // Mark as read whenever this conversation's messages are on screen and the
+  // tab is actually visible (not backgrounded).
+  useEffect(() => {
+    if (messages.length === 0) return;
+    if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+    getSocket()?.emit("message:read", { conversationId: activeConvId });
+  }, [activeConvId, messages.length]);
+
+  const loadOlderMessages = useCallback(async () => {
+    if (loading || !hasMore || !oldestCursorRef.current) return;
+    setLoading(true);
+    try {
+      const rows = await trpc.messages.list.query({
+        conversationId: activeConvId,
+        limit: PAGE_SIZE,
+        cursor: oldestCursorRef.current,
+      });
+      const typed = rows as unknown as ServerMessage[];
+      setMessages((prev) => [...typed.map((m) => toMsg(m, currentUserId)), ...prev]);
+      oldestCursorRef.current = typed[0]?.id ?? oldestCursorRef.current;
+      setHasMore(typed.length === PAGE_SIZE);
+    } catch (err) {
+      console.warn("messages.list (older) failed:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, [activeConvId, currentUserId, loading, hasMore]);
+
+  const sendMessage = useCallback(
+    (text: string) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+
+      const tempId = `temp-${crypto.randomUUID()}`;
+      const optimistic: Msg = {
+        id: tempId,
+        from: "me",
+        text: trimmed,
+        time: formatTime(new Date().toISOString()),
+        channel: composerChannel,
+        status: "sent",
+      };
+      setMessages((prev) => [...prev, optimistic]);
+
+      trpc.messages.send
+        .mutate({
+          conversationId: activeConvId,
+          channel: toBackendChannel(composerChannel),
+          text: trimmed,
+        })
+        .then((saved) => {
+          const savedMsg = toMsg(saved as unknown as ServerMessage, currentUserId);
+          setMessages((prev) => {
+            const withoutTemp = prev.filter((m) => m.id !== tempId);
+            return withoutTemp.some((m) => m.id === savedMsg.id)
+              ? withoutTemp
+              : [...withoutTemp, savedMsg];
+          });
+        })
+        .catch((err) => {
+          console.warn("messages.send failed:", err);
+          setMessages((prev) => prev.filter((m) => m.id !== tempId));
+        });
+    },
+    [activeConvId, composerChannel, currentUserId],
+  );
+
+  const reactToMessage = useCallback((messageId: string, emoji: string, remove = false) => {
+    trpc.messages.react.mutate({ messageId, emoji, remove }).catch((err) => {
+      console.warn("messages.react failed:", err);
+    });
+  }, []);
+
+  // Wraps the plain state setter with the tRPC persistence call (task 9):
+  // optimistic UI update happens immediately via setConvChannelState, and the
+  // mutation broadcasts conversation:channel-changed so other participants'
+  // onChannelChanged listener above shows the divider live.
+  const setConvChannel = useCallback(
+    (c: Channel) => {
+      setConvChannelState(c);
+      trpc.conversations.updateChannel
+        .mutate({ conversationId: activeConvId, channel: toBackendChannel(c) })
+        .catch((err) => {
+          console.warn("conversations.updateChannel failed:", err);
+        });
+    },
+    [activeConvId],
+  );
+
   const selectConversation = (c: Conversation) => {
     setActiveConvId(c.id);
-    setConvChannel(c.defaultChannel);
+    setConvChannelState(c.defaultChannel);
     setComposerChannel(c.defaultChannel);
   };
 
@@ -38,5 +279,11 @@ export function useMessages() {
     draft,
     setDraft,
     selectConversation,
+    messages,
+    loading,
+    hasMore,
+    loadOlderMessages,
+    sendMessage,
+    reactToMessage,
   };
 }

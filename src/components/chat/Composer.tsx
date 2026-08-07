@@ -10,7 +10,15 @@ export function Composer({
   effectiveConvChannel,
   isExternal,
   conv,
+  onSend,
+  onTyping,
 }: ComposerProps) {
+  const submit = () => {
+    if (!draft.trim()) return;
+    onSend(draft);
+    setDraft("");
+  };
+
   return (
     <div className="border-t bg-card px-4 py-2.5">
       <div className="flex items-center justify-between mb-1.5">
@@ -41,7 +49,16 @@ export function Composer({
           <textarea
             rows={1}
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              onTyping();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                submit();
+              }
+            }}
             placeholder={
               isExternal
                 ? "SMS only · max 5MB MMS"
@@ -56,6 +73,7 @@ export function Composer({
           <ChannelToggle value={composerChannel} onChange={setComposerChannel} size="sm" />
         )}
         <button
+          onClick={submit}
           className={`grid h-[34px] w-[34px] place-items-center rounded-full text-white shrink-0 transition hover:scale-105 ${composerChannel === "sms" ? "bg-secondary" : "bg-primary"}`}
           aria-label="Send"
         >

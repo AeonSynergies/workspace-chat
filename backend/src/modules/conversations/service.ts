@@ -1,5 +1,6 @@
 import { prisma } from "../../lib/prisma.js";
 import type { Channel, ConversationType } from "@prisma/client";
+import { getSocketServer, conversationRoom } from "../../lib/socket.js";
 
 export async function listConversations(workspaceId: string, userId: string) {
   return prisma.conversation.findMany({
@@ -47,4 +48,20 @@ export async function markRead(conversationId: string, userId: string) {
     where: { conversationId_userId: { conversationId, userId } },
     data: { unreadCount: 0, lastReadAt: new Date() },
   });
+}
+
+// Persists an In-App <-> SMS channel switch and broadcasts it to everyone
+// currently in the conversation room, so the frontend can insert a
+// "Switched to X" divider live instead of only seeing it after a refetch.
+export async function updateChannel(conversationId: string, channel: Channel) {
+  const conversation = await prisma.conversation.update({
+    where: { id: conversationId },
+    data: { defaultChannel: channel },
+  });
+  getSocketServer().to(conversationRoom(conversationId)).emit("conversation:channel-changed", {
+    conversationId,
+    channel,
+    changedAt: new Date().toISOString(),
+  });
+  return conversation;
 }
