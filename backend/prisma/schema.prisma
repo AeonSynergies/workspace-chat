@@ -1,7 +1,7 @@
-// Data model derived from the frontend's src/types/index.ts and Phase 1 mock
-// data (no CLAUDE.md exists in this repo to copy an "exact" model from — see
-// PR notes). Covers the 11 requested models plus one addition, `Session`,
-// needed to back JWT refresh-token rotation and multi-account support.
+// Exactly the 11 requested models. Refresh-token sessions and notifications
+// are intentionally NOT modeled here — both now live in Redis (see
+// modules/auth/service.ts and modules/notifications/service.ts) rather than
+// Postgres, so this schema doesn't need Session/Notification models for them.
 
 generator client {
   provider = "prisma-client-js"
@@ -43,13 +43,6 @@ enum MessageStatus {
   READ
 }
 
-enum NotificationType {
-  REPLY
-  MESSAGE
-  MENTION
-  SYSTEM
-}
-
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
@@ -65,26 +58,6 @@ model User {
   messages            Message[]
   reactions           Reaction[]
   auditLogs           AuditLog[]
-  sessions            Session[]
-  notifications       Notification[]
-}
-
-// Refresh-token store backing "POST /auth/refresh" rotation and multi-account
-// (multiple concurrent sessions per user). Not one of the 11 named models,
-// but required for the auth behavior Phase 2 asks for.
-model Session {
-  id           String    @id @default(cuid())
-  userId       String
-  refreshToken String    @unique
-  deviceLabel  String?
-  userAgent    String?
-  expiresAt    DateTime
-  revokedAt    DateTime?
-  createdAt    DateTime  @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
 }
 
 model Workspace {
@@ -232,24 +205,6 @@ model Integration {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId])
-}
-
-// Not one of the 11 named models — added so notifications/service.ts has
-// somewhere to persist read/unread state for the frontend's NotificationsPanel
-// (the panel's items don't correspond to any of the requested models).
-model Notification {
-  id        String           @id @default(cuid())
-  userId    String
-  type      NotificationType
-  title     String
-  body      String
-  sourceRef String?
-  readAt    DateTime?
-  createdAt DateTime         @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
 }
 
 model AuditLog {

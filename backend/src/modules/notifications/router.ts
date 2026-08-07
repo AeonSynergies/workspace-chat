@@ -7,7 +7,7 @@ export const notificationsRouter = router({
 
   markRead: protectedProcedure
     .input(z.object({ notificationId: z.string() }))
-    .mutation(({ input }) => notificationsService.markRead(input.notificationId)),
+    .mutation(({ input, ctx }) => notificationsService.markRead(ctx.user.id, input.notificationId)),
 
   markAllRead: protectedProcedure.mutation(({ ctx }) =>
     notificationsService.markAllRead(ctx.user.id),
