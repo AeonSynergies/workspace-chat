@@ -33,6 +33,7 @@ export async function setPresence(
     "EX",
     PRESENCE_TTL_SECONDS,
   );
+  await touchLastActive(workspaceId, userId);
   emitPresenceUpdate(workspaceId, userId, record);
 }
 
@@ -66,6 +67,24 @@ export async function listWorkspacePresence(
     if (raw) result[userId] = JSON.parse(raw) as PresenceRecord;
   });
   return result;
+}
+
+function lastActiveKey(workspaceId: string, userId: string): string {
+  return `last_active:${workspaceId}:${userId}`;
+}
+
+// Backs the SMS nudge queue's inactivity check (see modules/sms/service.ts
+// sendNudge): "active" means connected, heartbeating, or having just sent a
+// message - see call sites in lib/socket.ts and modules/messages/service.ts.
+// No TTL: this is a timestamp to diff against, not a liveness flag like the
+// presence key above.
+export async function touchLastActive(workspaceId: string, userId: string): Promise<void> {
+  await redis.set(lastActiveKey(workspaceId, userId), new Date().toISOString());
+}
+
+export async function getLastActive(workspaceId: string, userId: string): Promise<Date | null> {
+  const raw = await redis.get(lastActiveKey(workspaceId, userId));
+  return raw ? new Date(raw) : null;
 }
 
 let expirySubscriber: Redis | undefined;

@@ -61,4 +61,48 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<A
   }
 }
 
+// Creates the message row, optionally uploads an MMS attachment to it via
+// the existing REST attachments endpoint, then dispatches over Twilio via
+// sms.send — mirrors sms/service.ts's sendMessage(conversationId, messageId,
+// to, body, channel) on the backend, but the recipient phone is resolved
+// server-side from the conversation's linked Contact, so the caller never
+// needs to know or pass one.
+//
+// Once the message row exists, failures are reported via `dispatchError`
+// rather than a rejected promise: the caller (useMessages) still has a real
+// message id at that point and needs it to render a "Failed - Retry" bubble,
+// not to discard the optimistic message like a total failure would.
+export async function sendSMSMessage(
+  conversationId: string,
+  body: string,
+  mediaFile?: File,
+): Promise<{ message: unknown; dispatchError?: string }> {
+  const message = await trpc.messages.send.mutate({ conversationId, channel: "SMS", text: body });
+
+  try {
+    let mediaUrl: string | undefined;
+    if (mediaFile) {
+      const form = new FormData();
+      form.append("file", mediaFile);
+      const result = await apiRequest<{ url: string }>(`/messages/${message.id}/attachments`, {
+        method: "POST",
+        body: form,
+      });
+      if ("error" in result) throw new Error(result.error);
+      mediaUrl = result.data.url;
+    }
+
+    await trpc.sms.send.mutate({ conversationId, messageId: message.id, body, mediaUrl });
+    return { message };
+  } catch (err) {
+    return { message, dispatchError: err instanceof Error ? err.message : "SMS send failed" };
+  }
+}
+
+export async function getSMSStatus(
+  messageId: string,
+): Promise<"SENT" | "DELIVERED" | "READ" | "FAILED"> {
+  return trpc.sms.getStatus.query({ messageId });
+}
+
 export { API_URL };

@@ -23,6 +23,10 @@ export type Conversation = {
   color: string;
   subtitle: string;
   external?: boolean;
+  // Phone number SMS would go to for this conversation, if one is on file
+  // (a linked Contact or member). Undefined means the Composer must block
+  // sending over SMS — see Composer.tsx's no-phone inline notice.
+  phone?: string;
 };
 
 export type ConversationSection = { label: string; items: Conversation[] };
@@ -35,7 +39,7 @@ export type Msg = {
   text: string;
   time: string;
   channel: Channel;
-  status?: "sent" | "delivered" | "read";
+  status?: "sent" | "delivered" | "read" | "failed";
   reactions?: { emoji: string; count: number }[];
   replies?: { count: number; names: string };
   divider?: { channel: Channel; time: string };
@@ -247,11 +251,16 @@ export type MessageThreadProps = {
   hasMore: boolean;
   onLoadOlder: () => void;
   typingCount: number;
+  onRetry: (messageId: string) => void;
 };
 export type DotProps = { delay?: number };
 
 // chat/MessageBubble
-export type MessageBubbleProps = { msg: Msg; showAuthor: boolean };
+export type MessageBubbleProps = {
+  msg: Msg;
+  showAuthor: boolean;
+  onRetry?: (messageId: string) => void;
+};
 
 // chat/Composer
 export type ComposerProps = {
@@ -262,10 +271,14 @@ export type ComposerProps = {
   effectiveConvChannel: Channel;
   isExternal: boolean;
   conv: Conversation;
-  onSend: (text: string) => void;
+  onSend: (text: string, mediaFile?: File) => void;
   onTyping: () => void;
 };
-export type CompBtnProps = { icon: React.ComponentType<{ className?: string }> };
+export type CompBtnProps = {
+  icon: React.ComponentType<{ className?: string }>;
+  onClick?: () => void;
+  active?: boolean;
+};
 
 // chat/ConversationHeader
 export type ConversationHeaderProps = {

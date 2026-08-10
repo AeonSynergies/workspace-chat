@@ -13,6 +13,7 @@ export function MessageThread({
   hasMore,
   onLoadOlder,
   typingCount,
+  onRetry,
 }: MessageThreadProps) {
   const handleScroll = (e: UIEvent<HTMLDivElement>) => {
     if (!hasMore || loading) return;
@@ -55,7 +56,7 @@ export function MessageThread({
           }
           const prev = messages[i - 1];
           const showAuthor = m.from === "them" && (!prev || prev.from !== "them" || !!prev.divider);
-          return <MessageBubble key={m.id} msg={m} showAuthor={showAuthor} />;
+          return <MessageBubble key={m.id} msg={m} showAuthor={showAuthor} onRetry={onRetry} />;
         })}
 
         {typingCount > 0 && (

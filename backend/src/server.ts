@@ -12,16 +12,24 @@ import { smsWebhookRouter } from "./modules/sms/webhook.js";
 import { initSocketServer } from "./lib/socket.js";
 import { subscribeToPresenceExpiry } from "./modules/members/presence.js";
 import "./modules/notifications/worker.js";
+import "./modules/sms/nudgeWorker.js";
+import "./modules/sms/broadcastWorker.js";
+import "./modules/contacts/inviteExpiryWorker.js";
 
 const corsOrigins = (process.env.CORS_ORIGINS ?? "http://localhost:3000").split(",");
 
 const app = express();
 
+// Twilio's webhook signature is computed over the exact URL Twilio hit,
+// including scheme/host - behind a reverse proxy/load balancer that means
+// trusting X-Forwarded-* rather than the raw socket's protocol/host.
+app.set("trust proxy", true);
+
 app.use(helmet());
 app.use(cors({ origin: corsOrigins, credentials: true }));
 
 // Twilio posts form-encoded webhooks; everything else in this API is JSON.
-app.use("/sms", express.urlencoded({ extended: false }), smsWebhookRouter);
+app.use("/webhooks/twilio", express.urlencoded({ extended: false }), smsWebhookRouter);
 
 app.use(express.json());
 

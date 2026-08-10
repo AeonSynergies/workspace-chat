@@ -41,6 +41,7 @@ enum MessageStatus {
   SENT
   DELIVERED
   READ
+  FAILED
 }
 
 model User {
@@ -50,6 +51,9 @@ model User {
   passwordHash String
   initials     String
   color        String
+  // Nullable: only needed to send SMS nudges after inactivity (see
+  // modules/sms/service.ts sendNudge) - most users may never set one.
+  phone        String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -103,7 +107,8 @@ model Contact {
   initials    String
   createdAt   DateTime  @default(now())
 
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversations Conversation[]
 
   @@index([workspaceId])
 }
@@ -118,14 +123,20 @@ model Conversation {
   color          String
   subtitle       String?
   isExternal     Boolean          @default(false)
+  // Set for SMS-only conversations (external contacts) so sms.send can
+  // resolve a recipient phone number server-side without the client having
+  // to know or pass one - see modules/sms/service.ts.
+  contactId      String?
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 
   workspace Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact   Contact?             @relation(fields: [contactId], references: [id], onDelete: SetNull)
   members   ConversationMember[]
   messages  Message[]
 
   @@index([workspaceId])
+  @@index([contactId])
 }
 
 model ConversationMember {
