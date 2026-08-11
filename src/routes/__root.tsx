@@ -12,6 +12,24 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "../components/ui/sonner";
+import { initTheme } from "../lib/theme";
+
+// Runs synchronously as soon as this module loads - before the router or any
+// route component renders - so the right `.dark` class is already on <html>
+// by the time hydration reconciles against it. It's a no-op during SSR
+// (initTheme/applyTheme both early-return without `window`).
+initTheme();
+
+// Belt-and-suspenders for the *first* SSR paint specifically: the browser
+// paints the server-streamed HTML before this module's JS has even finished
+// downloading, so initTheme() above can't prevent that first flash on its
+// own. This inline script runs synchronously while the head is still being
+// parsed - before the body paints - and mirrors theme.ts's own light logic
+// (duplicated, not imported: it has to be a plain string with zero build
+// step to run this early). initTheme() then reconciles normally once the
+// app boots, including wiring up the live "system" preference-change
+// listener this script can't set up on its own.
+const NO_FLASH_THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("theme");var d=t==="dark"||(t!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);}catch(e){}})();`;
 
 function NotFoundComponent() {
   return (
@@ -107,6 +125,7 @@ function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
+        <script dangerouslySetInnerHTML={{ __html: NO_FLASH_THEME_SCRIPT }} />
         <HeadContent />
       </head>
       <body>

@@ -206,7 +206,7 @@ export function NotificationsPanel({ onClose }: NotificationsPanelProps) {
     return false;
   });
   return (
-    <aside className="absolute right-0 top-0 bottom-0 w-[380px] bg-card border-l shadow-xl z-40 flex flex-col">
+    <aside className="absolute right-0 top-0 bottom-0 w-full md:w-[380px] bg-card border-l shadow-xl z-40 flex flex-col">
       <div className="h-12 shrink-0 border-b px-4 flex items-center justify-between">
         <span className="text-[14px] font-semibold">Activity</span>
         <div className="flex items-center gap-1">
@@ -347,11 +347,11 @@ export function SearchOverlay({ onClose }: SearchOverlayProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-start justify-center pt-20"
+      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-stretch justify-stretch p-0 md:items-start md:justify-center md:pt-20"
       onClick={onClose}
     >
       <div
-        className="w-[640px] max-w-[92vw] rounded-xl bg-card shadow-2xl overflow-hidden"
+        className="w-full h-full md:h-auto md:w-[640px] md:max-w-[92vw] rounded-none md:rounded-xl bg-card shadow-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 px-4 h-12 border-b">
@@ -381,7 +381,7 @@ export function SearchOverlay({ onClose }: SearchOverlayProps) {
             </button>
           ))}
         </div>
-        <div className="max-h-[60vh] overflow-y-auto">
+        <div className="flex-1 md:flex-none overflow-y-auto md:max-h-[60vh]">
           {noResults ? (
             <EmptyState
               icon={SearchX}

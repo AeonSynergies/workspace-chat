@@ -2,6 +2,7 @@ import type { UIEvent } from "react";
 import { Info } from "lucide-react";
 import { ContextCard } from "@/components/chat/ContextCard";
 import { MessageBubble } from "@/components/chat/MessageBubble";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import type { MessageThreadProps, DotProps, Msg } from "@/types";
 
 const SCROLL_TOP_THRESHOLD_PX = 40;
@@ -15,14 +16,42 @@ export function MessageThread({
   typingCount,
   onRetry,
   onCallBack,
+  onReact,
+  onReply,
+  onDelete,
 }: MessageThreadProps) {
   const handleScroll = (e: UIEvent<HTMLDivElement>) => {
     if (!hasMore || loading) return;
     if (e.currentTarget.scrollTop <= SCROLL_TOP_THRESHOLD_PX) onLoadOlder();
   };
 
+  // Mobile pull-to-load-older (task item 9) - reuses the exact same
+  // onLoadOlder callback the scroll-triggered fetch above already calls
+  // (from useMessages.loadOlderMessages), just adds a visible pull affordance
+  // on top rather than a second copy of the fetch logic.
+  const {
+    pulling,
+    refreshing,
+    distance,
+    handlers: pullHandlers,
+  } = usePullToRefresh(() => {
+    if (hasMore && !loading) onLoadOlder();
+  });
+
   return (
-    <div className="flex-1 overflow-y-auto bg-surface px-4 py-4 space-y-2" onScroll={handleScroll}>
+    <div
+      className="flex-1 overflow-y-auto bg-surface px-4 py-4 space-y-2"
+      onScroll={handleScroll}
+      {...pullHandlers}
+    >
+      {(pulling || refreshing) && (
+        <div
+          style={{ height: refreshing ? 28 : distance }}
+          className="flex items-center justify-center text-[11px] text-text-3 overflow-hidden transition-[height] -mt-4 mb-2"
+        >
+          {refreshing ? "Loading older messages…" : "Release to load older messages"}
+        </div>
+      )}
       <ContextCard />
 
       {isExternal && (
@@ -64,6 +93,9 @@ export function MessageThread({
               showAuthor={showAuthor}
               onRetry={onRetry}
               onCallBack={onCallBack}
+              onReact={onReact}
+              onReply={onReply}
+              onDelete={onDelete}
             />
           );
         })}

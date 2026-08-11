@@ -14,11 +14,11 @@ export function ProfileScreenOverlay({
 }: ProfileScreenOverlayProps) {
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-stretch justify-stretch p-0 md:items-center md:justify-center md:p-4"
       onClick={onClose}
     >
       <div
-        className="w-[560px] max-w-[94vw] max-h-[88vh] rounded-xl bg-card shadow-2xl overflow-hidden flex flex-col"
+        className="w-full h-full md:h-auto md:w-[560px] md:max-w-[94vw] md:max-h-[88vh] rounded-none md:rounded-xl bg-card shadow-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 h-14 border-b shrink-0">

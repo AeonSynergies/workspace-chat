@@ -1,5 +1,23 @@
-import { Check, CheckCheck, Hash, X, Smartphone, Phone, PhoneMissed } from "lucide-react";
-import type { MessageBubbleProps } from "@/types";
+import { useEffect, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
+import {
+  Check,
+  CheckCheck,
+  Hash,
+  X,
+  Smartphone,
+  Phone,
+  PhoneMissed,
+  Reply,
+  Copy,
+  Trash2,
+} from "lucide-react";
+import type { MessageBubbleProps, MessageActionsMenuProps } from "@/types";
+
+const LONG_PRESS_MS = 500;
+const SWIPE_REPLY_THRESHOLD_PX = 64;
+const SWIPE_REPLY_MAX_PX = 90;
+const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "👏"];
 
 function formatCallDuration(seconds: number): string {
   const mins = Math.floor(seconds / 60);
@@ -68,7 +86,66 @@ function CallRecordCard({ msg, onCallBack }: MessageBubbleProps) {
   );
 }
 
-export function MessageBubble({ msg, showAuthor, onRetry, onCallBack }: MessageBubbleProps) {
+export function MessageBubble({
+  msg,
+  showAuthor,
+  onRetry,
+  onCallBack,
+  onReact,
+  onReply,
+  onDelete,
+}: MessageBubbleProps) {
+  // Touch interactions (task item 9), plain pointer events only. Both
+  // gestures below check pointerType === "touch", so mouse users on
+  // desktop never trigger either one regardless of viewport width - no
+  // reaction picker/message-actions menu existed on desktop before this
+  // (no hover-triggered equivalent to adapt), so this stays a mobile-only
+  // addition rather than also wiring a new desktop hover interaction.
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [dragX, setDragX] = useState(0);
+  const gesture = useRef<{
+    startX: number;
+    startY: number;
+    longPressTimer: ReturnType<typeof setTimeout> | null;
+    swiping: boolean;
+  }>({ startX: 0, startY: 0, longPressTimer: null, swiping: false });
+
+  const clearLongPress = () => {
+    if (gesture.current.longPressTimer) {
+      clearTimeout(gesture.current.longPressTimer);
+      gesture.current.longPressTimer = null;
+    }
+  };
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "touch") return;
+    gesture.current.startX = e.clientX;
+    gesture.current.startY = e.clientY;
+    gesture.current.swiping = false;
+    gesture.current.longPressTimer = setTimeout(() => {
+      setActionsOpen(true);
+      gesture.current.longPressTimer = null;
+    }, LONG_PRESS_MS);
+  };
+
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "touch") return;
+    const dx = e.clientX - gesture.current.startX;
+    const dy = e.clientY - gesture.current.startY;
+    if (Math.abs(dx) > 8 || Math.abs(dy) > 8) clearLongPress();
+    if (Math.abs(dx) > Math.abs(dy) && dx > 0) {
+      gesture.current.swiping = true;
+      setDragX(Math.min(dx, SWIPE_REPLY_MAX_PX));
+    }
+  };
+
+  const onPointerEnd = () => {
+    clearLongPress();
+    if (gesture.current.swiping && dragX >= SWIPE_REPLY_THRESHOLD_PX) onReply?.(msg);
+    gesture.current.swiping = false;
+    setDragX(0);
+  };
+
   if (msg.type === "call_record") {
     return <CallRecordCard msg={msg} showAuthor={showAuthor} onCallBack={onCallBack} />;
   }
@@ -84,7 +161,24 @@ export function MessageBubble({ msg, showAuthor, onRetry, onCallBack }: MessageB
       : "bg-card border rounded-bl-[4px]";
 
   return (
-    <div className={`flex gap-2 ${isMe ? "flex-row-reverse" : ""}`}>
+    <div
+      className={`relative flex gap-2 ${isMe ? "flex-row-reverse" : ""}`}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerEnd}
+      onPointerCancel={onPointerEnd}
+      style={
+        dragX
+          ? { transform: `translateX(${dragX}px)` }
+          : { transform: "translateX(0)", transition: "transform 150ms ease" }
+      }
+    >
+      {dragX > 8 && (
+        <Reply
+          className={`absolute top-1/2 -translate-y-1/2 h-4 w-4 text-primary transition-opacity ${dragX >= SWIPE_REPLY_THRESHOLD_PX ? "opacity-100" : "opacity-40"}`}
+          style={{ left: -24 }}
+        />
+      )}
       <div className="w-[26px] shrink-0">
         {showAuthor ? (
           <div className="grid h-[26px] w-[26px] place-items-center rounded-full bg-[#1558D0] text-white text-[10px] font-semibold">
@@ -92,7 +186,9 @@ export function MessageBubble({ msg, showAuthor, onRetry, onCallBack }: MessageB
           </div>
         ) : null}
       </div>
-      <div className={`flex flex-col gap-0.5 max-w-[75%] ${isMe ? "items-end" : "items-start"}`}>
+      <div
+        className={`flex flex-col gap-0.5 max-w-[85%] md:max-w-[62%] ${isMe ? "items-end" : "items-start"}`}
+      >
         {showAuthor && msg.author && (
           <div className="text-[10px] text-text-3 px-1">{msg.author}</div>
         )}
@@ -150,6 +246,86 @@ export function MessageBubble({ msg, showAuthor, onRetry, onCallBack }: MessageB
             <Hash className="h-3 w-3" />
             <span className="font-medium">{msg.replies.count} replies</span>
             <span className="text-text-3">· {msg.replies.names}</span>
+          </button>
+        )}
+      </div>
+      {actionsOpen && (
+        <MessageActionsMenu
+          msg={msg}
+          onClose={() => setActionsOpen(false)}
+          onReact={onReact}
+          onReply={onReply}
+          onDelete={onDelete}
+        />
+      )}
+    </div>
+  );
+}
+
+// Long-press action sheet (task item 9) - quick reactions plus reply/copy/
+// delete. No hover-triggered equivalent exists on desktop to adapt, so this
+// is a mobile-only addition (see MessageBubble's onPointerDown above).
+function MessageActionsMenu({ msg, onClose, onReact, onReply, onDelete }: MessageActionsMenuProps) {
+  useEffect(() => {
+    const h = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest("[data-msg-actions]")) onClose();
+    };
+    setTimeout(() => window.addEventListener("click", h), 0);
+    return () => window.removeEventListener("click", h);
+  }, [onClose]);
+
+  return (
+    <div
+      data-msg-actions
+      className="fixed inset-0 z-50 bg-black/30 flex items-end justify-center"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-sm rounded-t-xl bg-card p-3 space-y-1"
+        style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-center gap-1 pb-2 mb-1 border-b">
+          {QUICK_REACTIONS.map((emoji) => (
+            <button
+              key={emoji}
+              onClick={() => {
+                onReact?.(msg.id, emoji);
+                onClose();
+              }}
+              className="grid h-11 w-11 place-items-center rounded-full text-xl hover:bg-surface"
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+        <button
+          onClick={() => {
+            onReply?.(msg);
+            onClose();
+          }}
+          className="w-full flex items-center gap-3 rounded-md px-3 py-2.5 text-[13px] hover:bg-surface"
+        >
+          <Reply className="h-4 w-4 text-text-3" /> Reply
+        </button>
+        <button
+          onClick={() => {
+            navigator.clipboard?.writeText(msg.text);
+            onClose();
+          }}
+          className="w-full flex items-center gap-3 rounded-md px-3 py-2.5 text-[13px] hover:bg-surface"
+        >
+          <Copy className="h-4 w-4 text-text-3" /> Copy
+        </button>
+        {onDelete && (
+          <button
+            onClick={() => {
+              onDelete(msg.id);
+              onClose();
+            }}
+            className="w-full flex items-center gap-3 rounded-md px-3 py-2.5 text-[13px] text-error hover:bg-error/10"
+          >
+            <Trash2 className="h-4 w-4" /> Delete
           </button>
         )}
       </div>

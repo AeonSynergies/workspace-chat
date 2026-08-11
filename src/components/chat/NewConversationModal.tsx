@@ -9,14 +9,14 @@ export function NewConversationModal({ onClose }: NewConversationModalProps) {
   const [channel, setChannel] = useState<Channel | "ask">("inapp");
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center"
+      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-stretch justify-stretch p-0 md:items-center md:justify-center"
       onClick={onClose}
     >
       <div
-        className="w-[480px] max-w-[92vw] rounded-xl bg-card shadow-2xl overflow-hidden"
+        className="w-full h-full md:h-auto md:w-[480px] md:max-w-[92vw] rounded-none md:rounded-xl bg-card shadow-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-4 h-12 border-b">
+        <div className="flex items-center justify-between px-4 h-12 border-b shrink-0">
           <span className="text-[14px] font-semibold">New message</span>
           <button
             onClick={onClose}
@@ -26,7 +26,7 @@ export function NewConversationModal({ onClose }: NewConversationModalProps) {
           </button>
         </div>
         {step === 1 && (
-          <div className="p-4">
+          <div className="p-4 flex-1 overflow-y-auto">
             <div className="flex items-center gap-2 rounded-md border px-3 py-2 mb-3">
               <span className="text-[12px] text-text-3 shrink-0">To:</span>
               <input
@@ -93,7 +93,7 @@ export function NewConversationModal({ onClose }: NewConversationModalProps) {
           </div>
         )}
         {step === 2 && (
-          <div className="p-4">
+          <div className="p-4 flex-1 overflow-y-auto">
             <div className="text-[13px] font-medium mb-3">
               Default channel for this conversation
             </div>
