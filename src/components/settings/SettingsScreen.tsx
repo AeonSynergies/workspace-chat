@@ -2,6 +2,7 @@ import { useState } from "react";
 import { WorkspaceSettings } from "@/components/settings/WorkspaceSettings";
 import { DefaultsSettings } from "@/components/settings/DefaultsSettings";
 import { SmsSettings } from "@/components/settings/SmsSettings";
+import { CallSettings } from "@/components/settings/CallSettings";
 import { RolesSettings } from "@/components/settings/RolesSettings";
 import { RetentionSettings } from "@/components/settings/RetentionSettings";
 import { AuditLog } from "@/components/settings/AuditLog";
@@ -11,7 +12,7 @@ import type { NavGroup } from "@/types";
 
 const SETTINGS_NAV: NavGroup[] = [
   { group: "General", items: ["Workspace", "Appearance"] },
-  { group: "Messaging", items: ["Defaults", "SMS & Providers", "Attachments"] },
+  { group: "Messaging", items: ["Defaults", "SMS & Providers", "Attachments", "Call Settings"] },
   {
     group: "Members & Access",
     items: ["Roles & Permissions", "Invite settings", "External contacts"],
@@ -53,6 +54,7 @@ export function SettingsScreen() {
           {active === "Workspace" && <WorkspaceSettings />}
           {active === "Defaults" && <DefaultsSettings />}
           {active === "SMS & Providers" && <SmsSettings />}
+          {active === "Call Settings" && <CallSettings />}
           {active === "Roles & Permissions" && <RolesSettings />}
           {active === "Data retention" && <RetentionSettings />}
           {active === "Audit log" && <AuditLog />}
@@ -62,6 +64,7 @@ export function SettingsScreen() {
             "Workspace",
             "Defaults",
             "SMS & Providers",
+            "Call Settings",
             "Roles & Permissions",
             "Data retention",
             "Audit log",

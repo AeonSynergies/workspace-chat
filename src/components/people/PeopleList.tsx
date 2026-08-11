@@ -1,13 +1,21 @@
-import { Send } from "lucide-react";
+import { Send, Users, UserCheck, BookUser } from "lucide-react";
 import { PresenceDot } from "@/components/ui/presence-dot";
 import { RoleBadge } from "@/components/ui/role-badge";
+import { EmptyState } from "@/components/ui/empty-state";
 import { MEMBERS, GUESTS, CONTACTS } from "@/components/people/PeopleList.constants";
 import type { PeopleListProps, StatusTextProps } from "@/types";
 
 export function PeopleList({ tab, selected, onSelect }: PeopleListProps) {
   return (
     <div className="flex-1 overflow-y-auto">
-      {tab === "members" && (
+      {tab === "members" && MEMBERS.length === 0 && (
+        <EmptyState
+          icon={Users}
+          title="No members yet"
+          description="Invite people to your workspace and they'll show up here."
+        />
+      )}
+      {tab === "members" && MEMBERS.length > 0 && (
         <table className="w-full text-[13px]">
           <thead className="text-[11px] text-text-3 uppercase tracking-wider bg-surface">
             <tr>
@@ -56,7 +64,14 @@ export function PeopleList({ tab, selected, onSelect }: PeopleListProps) {
         </table>
       )}
 
-      {tab === "guests" && (
+      {tab === "guests" && GUESTS.length === 0 && (
+        <EmptyState
+          icon={UserCheck}
+          title="No guests yet"
+          description="Guests you add for external collaborators will appear here."
+        />
+      )}
+      {tab === "guests" && GUESTS.length > 0 && (
         <table className="w-full text-[13px]">
           <thead className="text-[11px] text-text-3 uppercase tracking-wider bg-surface">
             <tr>
@@ -108,7 +123,14 @@ export function PeopleList({ tab, selected, onSelect }: PeopleListProps) {
         </table>
       )}
 
-      {tab === "contacts" && (
+      {tab === "contacts" && CONTACTS.length === 0 && (
+        <EmptyState
+          icon={BookUser}
+          title="No contacts yet"
+          description="Contacts you message over SMS will show up here."
+        />
+      )}
+      {tab === "contacts" && CONTACTS.length > 0 && (
         <table className="w-full text-[13px]">
           <thead className="text-[11px] text-text-3 uppercase tracking-wider bg-surface">
             <tr>

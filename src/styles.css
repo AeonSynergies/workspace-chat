@@ -95,6 +95,44 @@
   --radius: 10px;
 }
 
+/* Dark-theme token overrides — see lib/theme.ts for what toggles this class. */
+.dark {
+  --background: #0B1220;
+  --foreground: #E5E9F0;
+  --surface: #111A2B;
+  --card: #16213A;
+  --card-foreground: #E5E9F0;
+  --popover: #16213A;
+  --popover-foreground: #E5E9F0;
+
+  --primary: #4C82E6;
+  --primary-foreground: #ffffff;
+  --primary-soft: #1B2A4A;
+
+  --secondary: #2FB39C;
+  --secondary-foreground: #ffffff;
+  --secondary-soft: #14332D;
+
+  --muted: #111A2B;
+  --muted-foreground: #7C8AA5;
+  --accent: #1B2A4A;
+  --accent-foreground: #4C82E6;
+
+  --navy: #0B1220;
+  --navy-hover: #182338;
+  --navy-foreground: #E5E9F0;
+
+  --text-1: #E5E9F0;
+  --text-2: #A7B1C6;
+  --text-3: #6B7690;
+
+  --success: #22C55E;
+  --warning: #F59E0B;
+  --error: #EF4444;
+
+  --border: #24304A;
+}
+
 @layer base {
   * {
     border-color: var(--color-border);

@@ -21,12 +21,22 @@ export function TextField({ value }: TextFieldProps) {
   );
 }
 
-export function Select({ value, options }: SelectFieldProps) {
+export function Select({ value, options, onChange }: SelectFieldProps) {
+  const className =
+    "w-full rounded-md border px-3 py-1.5 text-[13px] outline-none focus:border-primary bg-card capitalize";
+  if (onChange) {
+    return (
+      <select value={value} onChange={(e) => onChange(e.target.value)} className={className}>
+        {options.map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+      </select>
+    );
+  }
   return (
-    <select
-      defaultValue={value}
-      className="w-full rounded-md border px-3 py-1.5 text-[13px] outline-none focus:border-primary bg-card"
-    >
+    <select defaultValue={value} className={className}>
       {options.map((o) => (
         <option key={o}>{o}</option>
       ))}

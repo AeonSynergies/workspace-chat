@@ -14,12 +14,21 @@ import { FilesScreen } from "@/components/files/FilesScreen";
 import { SettingsScreen } from "@/components/settings/SettingsScreen";
 import { IncomingCallOverlay } from "@/components/calls/IncomingCallOverlay";
 import { ActiveCallOverlay } from "@/components/calls/ActiveCallOverlay";
+import { ProfileScreenOverlay } from "@/components/profile/ProfileScreenOverlay";
+import { MyProfile } from "@/components/profile/MyProfile";
+import { PersonalSettings } from "@/components/profile/PersonalSettings";
+import { NotificationPrefs } from "@/components/profile/NotificationPrefs";
+import { SecurityPrivacy } from "@/components/profile/SecurityPrivacy";
+import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
+import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { useMessages } from "@/hooks/useMessages";
 import { useTyping } from "@/hooks/useTyping";
 import { usePresence } from "@/hooks/usePresence";
 import { useCall } from "@/hooks/useCall";
 import { connectSocket, disconnectSocket } from "@/lib/socket";
-import type { RailMode, TabKey, PeopleTab, FilesTab } from "@/types";
+import { trpc, getSelf, listWorkspaces } from "@/lib/api";
+import { applyTheme } from "@/lib/theme";
+import type { RailMode, TabKey, PeopleTab, FilesTab, ProfileScreenKey } from "@/types";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -44,6 +53,42 @@ function WorkspaceApp() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [newConvOpen, setNewConvOpen] = useState(false);
+  const [profileScreen, setProfileScreen] = useState<ProfileScreenKey>(null);
+
+  // Onboarding gate (task 5): this app has no single "current workspace"
+  // concept yet (no workspace switcher backed by real data — Header's
+  // dropdown is still static WORKSPACES mock data), so as a documented
+  // simplification we use the first workspace returned by workspace.list.
+  // `onboardingCompleted === null` means "still loading" — the app shell
+  // renders as normal in that window rather than blocking on it.
+  const [onboardingWorkspaceId, setOnboardingWorkspaceId] = useState<string | null>(null);
+  const [onboardingCompleted, setOnboardingCompleted] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    listWorkspaces()
+      .then(async (workspaces) => {
+        const id = workspaces[0]?.id;
+        if (!id || cancelled) return;
+        setOnboardingWorkspaceId(id);
+        const status = await trpc.workspace.getOnboardingStatus.query({ workspaceId: id });
+        if (!cancelled) setOnboardingCompleted(status.completed);
+      })
+      .catch((err) => {
+        console.warn("Failed to load onboarding status:", err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Applies the saved theme once on load (task: Personal Settings dark
+  // mode) — PersonalSettings itself re-applies live on every change.
+  useEffect(() => {
+    getSelf()
+      .then((self) => applyTheme(self.settings?.theme ?? "system"))
+      .catch(() => applyTheme("system"));
+  }, []);
 
   const {
     activeConvId,
@@ -116,6 +161,15 @@ function WorkspaceApp() {
     setSidebarOpen(true);
   };
 
+  if (onboardingWorkspaceId && onboardingCompleted === false) {
+    return (
+      <OnboardingWizard
+        workspaceId={onboardingWorkspaceId}
+        onComplete={() => setOnboardingCompleted(true)}
+      />
+    );
+  }
+
   return (
     <div className="flex h-screen w-full flex-col bg-surface text-text-1 font-sans">
       <Header
@@ -126,6 +180,7 @@ function WorkspaceApp() {
         onSearchOpen={() => setSearchOpen(true)}
         profileOpen={profileOpen}
         setProfileOpen={setProfileOpen}
+        onOpenProfileScreen={setProfileScreen}
       />
 
       <div className="flex flex-1 min-h-0 relative">
@@ -272,6 +327,41 @@ function WorkspaceApp() {
       {/* Overlays */}
       {searchOpen && <SearchOverlay onClose={() => setSearchOpen(false)} />}
       {newConvOpen && <NewConversationModal onClose={() => setNewConvOpen(false)} />}
+
+      {/* Profile screens (task 9) — opened from ProfileMenu via Header's
+          onOpenProfileScreen, each wrapped so one screen's error can't take
+          down the whole app shell. */}
+      {profileScreen === "profile" && (
+        <ProfileScreenOverlay title="My Profile" onClose={() => setProfileScreen(null)}>
+          <ErrorBoundary>
+            <MyProfile />
+          </ErrorBoundary>
+        </ProfileScreenOverlay>
+      )}
+      {profileScreen === "personal" && (
+        <ProfileScreenOverlay title="Personal Settings" onClose={() => setProfileScreen(null)}>
+          <ErrorBoundary>
+            <PersonalSettings />
+          </ErrorBoundary>
+        </ProfileScreenOverlay>
+      )}
+      {profileScreen === "notifications" && (
+        <ProfileScreenOverlay
+          title="Notification Preferences"
+          onClose={() => setProfileScreen(null)}
+        >
+          <ErrorBoundary>
+            <NotificationPrefs />
+          </ErrorBoundary>
+        </ProfileScreenOverlay>
+      )}
+      {profileScreen === "security" && (
+        <ProfileScreenOverlay title="Security & Privacy" onClose={() => setProfileScreen(null)}>
+          <ErrorBoundary>
+            <SecurityPrivacy />
+          </ErrorBoundary>
+        </ProfileScreenOverlay>
+      )}
 
       {/* Demo: trigger incoming call */}
       {!activeCall && !incomingCall && (

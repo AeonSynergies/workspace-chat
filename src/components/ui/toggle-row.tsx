@@ -1,13 +1,21 @@
 import { useState } from "react";
 import type { ToggleRowProps } from "@/types";
 
-export function ToggleRow({ label, defaultOn }: ToggleRowProps) {
-  const [on, setOn] = useState(!!defaultOn);
+// Controlled when `checked`/`onChange` are passed (persisted settings
+// screens); otherwise falls back to its original uncontrolled `defaultOn`
+// state, unchanged from before, for the static demo panels.
+export function ToggleRow({ label, defaultOn, checked, onChange }: ToggleRowProps) {
+  const isControlled = checked !== undefined;
+  const [uncontrolledOn, setUncontrolledOn] = useState(!!defaultOn);
+  const on = isControlled ? checked : uncontrolledOn;
+
+  const toggle = () => {
+    if (isControlled) onChange?.(!on);
+    else setUncontrolledOn((v) => !v);
+  };
+
   return (
-    <button
-      onClick={() => setOn((v) => !v)}
-      className="w-full flex items-center justify-between py-1.5"
-    >
+    <button onClick={toggle} className="w-full flex items-center justify-between py-1.5">
       <span className="text-[12px] text-text-1">{label}</span>
       <span
         className={`relative h-4 w-7 rounded-pill transition ${on ? "bg-primary" : "bg-border"}`}

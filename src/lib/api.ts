@@ -3,6 +3,12 @@ import { createTRPCProxyClient, httpBatchLink, TRPCClientError } from "@trpc/cli
 // router's inferred type shape (this is the standard tRPC monorepo pattern).
 import type { AppRouter } from "../../backend/src/trpc/router";
 import { API_URL, getAccessToken, refreshSession } from "./auth";
+import type {
+  UserSettings,
+  UserNotificationPrefs,
+  UserPrivacySettings,
+  CallSettingsBlob,
+} from "@/types";
 
 // Shared by the tRPC link and the REST wrapper below: on a 401, try exactly
 // one refresh (refreshSession() coalesces concurrent callers) and retry the
@@ -104,5 +110,116 @@ export async function getSMSStatus(
 ): Promise<"SENT" | "DELIVERED" | "READ" | "FAILED"> {
   return trpc.sms.getStatus.query({ messageId });
 }
+
+// ---- Phase 6 profile/settings wrappers ----
+//
+// members.me/updateProfile/updateSettings/updateNotificationPrefs/
+// updatePrivacy all return the User record including its settings/
+// notificationPrefs/privacy Json? columns, and calls.getSettings/
+// updateSettings return Workspace.callSettings (also Json?). Prisma's
+// generated type for a Json field is a deeply self-referential union
+// (string | number | boolean | JsonValue[] | Record<string, JsonValue> |
+// null), and deriving a type from these procedures the normal way —
+// `Awaited<ReturnType<typeof trpc.x.y.query>>`, or asserting a call's
+// result directly against a concrete shape (`data.settings as
+// UserSettings`) — makes tsc fully expand that recursion against our
+// (also record-shaped) UserSettings/UserNotificationPrefs/UserPrivacySettings/
+// CallSettingsBlob types and blow its instantiation-depth budget
+// (TS2589 "Type instantiation is excessively deep"). Casting the client
+// procedure function itself through `unknown` sidesteps the expansion
+// entirely (unknown's assignability checks are trivial in both
+// directions) without any backend change — see components/settings/
+// CallSettings.tsx, which hit this first and hard-codes the same pattern
+// locally for its two calls.
+export type SelfRecord = {
+  id: string;
+  email: string;
+  name: string;
+  initials: string;
+  color: string;
+  phone: string | null;
+  bio: string | null;
+  avatarUrl: string | null;
+  timezone: string | null;
+  language: string | null;
+  settings: UserSettings | null;
+  notificationPrefs: UserNotificationPrefs | null;
+  privacy: UserPrivacySettings | null;
+  twoFactorEnabled: boolean;
+  createdAt: string;
+};
+
+const rawGetSelf = trpc.members.me.query as unknown as () => Promise<SelfRecord>;
+export const getSelf = (): Promise<SelfRecord> => rawGetSelf();
+
+const rawUpdateProfile = trpc.members.updateProfile.mutate as unknown as (input: {
+  name?: string;
+  bio?: string;
+  avatarUrl?: string;
+  phone?: string;
+  timezone?: string;
+  language?: string;
+}) => Promise<SelfRecord>;
+export const updateProfile = (input: Parameters<typeof rawUpdateProfile>[0]): Promise<SelfRecord> =>
+  rawUpdateProfile(input);
+
+const rawUpdateSettings = trpc.members.updateSettings.mutate as unknown as (
+  input: Partial<UserSettings>,
+) => Promise<SelfRecord>;
+export const updateUserSettings = (input: Partial<UserSettings>): Promise<SelfRecord> =>
+  rawUpdateSettings(input);
+
+const rawUpdateNotificationPrefs = trpc.members.updateNotificationPrefs.mutate as unknown as (
+  input: Partial<UserNotificationPrefs>,
+) => Promise<SelfRecord>;
+export const updateUserNotificationPrefs = (
+  input: Partial<UserNotificationPrefs>,
+): Promise<SelfRecord> => rawUpdateNotificationPrefs(input);
+
+const rawUpdatePrivacy = trpc.members.updatePrivacy.mutate as unknown as (
+  input: Partial<UserPrivacySettings>,
+) => Promise<SelfRecord>;
+export const updateUserPrivacy = (input: Partial<UserPrivacySettings>): Promise<SelfRecord> =>
+  rawUpdatePrivacy(input);
+
+export type MutedConversationRow = {
+  id: string;
+  conversationId: string;
+  userId: string;
+  muted: boolean;
+  conversation: { id: string; name: string; initials: string; color: string };
+};
+const rawListMutedConversations = trpc.members.listMutedConversations
+  .query as unknown as () => Promise<MutedConversationRow[]>;
+export const listMutedConversations = (): Promise<MutedConversationRow[]> =>
+  rawListMutedConversations();
+
+export type SessionRow = {
+  id: string;
+  userId: string;
+  deviceLabel?: string;
+  userAgent?: string;
+  createdAt: string;
+  current: boolean;
+};
+const rawGetSessions = trpc.auth.getSessions.query as unknown as () => Promise<SessionRow[]>;
+export const getSessions = (): Promise<SessionRow[]> => rawGetSessions();
+
+export type WorkspaceSummary = { id: string; name: string; slug: string };
+const rawListWorkspaces = trpc.workspace.list.query as unknown as () => Promise<WorkspaceSummary[]>;
+export const listWorkspaces = (): Promise<WorkspaceSummary[]> => rawListWorkspaces();
+
+const rawGetCallSettings = trpc.calls.getSettings.query as unknown as (input: {
+  workspaceId: string;
+}) => Promise<CallSettingsBlob>;
+export const getCallSettings = (workspaceId: string): Promise<CallSettingsBlob> =>
+  rawGetCallSettings({ workspaceId });
+
+const rawUpdateCallSettings = trpc.calls.updateSettings.mutate as unknown as (
+  input: { workspaceId: string } & Partial<CallSettingsBlob>,
+) => Promise<unknown>;
+export const updateCallSettings = (
+  input: { workspaceId: string } & Partial<CallSettingsBlob>,
+): Promise<unknown> => rawUpdateCallSettings(input);
 
 export { API_URL };

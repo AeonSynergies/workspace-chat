@@ -1,10 +1,18 @@
 import { useEffect, useState } from "react";
-import { Search, Megaphone, Pencil, Plus } from "lucide-react";
+import { Search, Megaphone, Pencil, Plus, MessageSquareOff } from "lucide-react";
 import { PresenceDot } from "@/components/ui/presence-dot";
+import { EmptyState } from "@/components/ui/empty-state";
 import { CONVERSATIONS } from "@/components/layout/Sidebar.constants";
 import { usePresence } from "@/hooks/usePresence";
 import { getSocket } from "@/lib/socket";
 import type { SidebarProps, SectionMeta, TabKey } from "@/types";
+
+const EMPTY_COPY: Record<TabKey, string> = {
+  dms: "Start a direct message and it'll show up here.",
+  groups: "Create a group to start collaborating with your team.",
+  broadcast: "Create a broadcast channel to reach everyone at once.",
+  people: "No people to show yet.",
+};
 
 type LiveOverlay = { unreadCount: number; preview?: string; time?: string };
 
@@ -93,6 +101,13 @@ export function Sidebar({ activeTab, activeConvId, onSelect, onCompose }: Sideba
       </div>
 
       <div className="flex-1 overflow-y-auto">
+        {CONVERSATIONS[activeTab].every((section) => section.items.length === 0) && (
+          <EmptyState
+            icon={MessageSquareOff}
+            title="Nothing here yet"
+            description={EMPTY_COPY[activeTab]}
+          />
+        )}
         {CONVERSATIONS[activeTab].map((section) => (
           <div key={section.label} className="py-2">
             <div className="px-3 pb-1">
