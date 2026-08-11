@@ -73,3 +73,27 @@ export type SmsBroadcastJobData = {
 };
 
 export const smsBroadcastQueue = createQueue<SmsBroadcastJobData>("sms-broadcast");
+
+// --- In-app call missed-timeout queue --------------------------------------
+// One job per callId, fired 30s after call:initiate (see lib/socket.ts). The
+// worker (modules/calls/callTimeoutWorker.ts) re-checks the Redis call
+// session and only fires call:missed if it's still "ringing" at that point.
+
+export type CallTimeoutJobData = { callId: string };
+
+export const callTimeoutQueue = createQueue<CallTimeoutJobData>("call-timeout");
+
+const CALL_MISSED_TIMEOUT_MS = 30_000;
+
+export async function scheduleCallTimeout(callId: string): Promise<void> {
+  await callTimeoutQueue.add(
+    "timeout",
+    { callId },
+    { jobId: callId, delay: CALL_MISSED_TIMEOUT_MS },
+  );
+}
+
+export async function cancelCallTimeout(callId: string): Promise<void> {
+  const existing = await callTimeoutQueue.getJob(callId);
+  if (existing) await existing.remove();
+}

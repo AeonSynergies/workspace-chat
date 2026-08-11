@@ -10,7 +10,8 @@ export function ConversationHeader({
   isExternal,
   callPopoverOpen,
   setCallPopoverOpen,
-  onStartCall,
+  onStartInAppCall,
+  onStartPhoneCall,
   onChannelChange,
   detailOpen,
   setDetailOpen,
@@ -54,12 +55,13 @@ export function ConversationHeader({
         {callPopoverOpen && (
           <CallTypePopover
             conv={conv}
-            onPick={(k) => onStartCall(k, conv)}
+            onInAppCall={(callType) => onStartInAppCall(conv, callType)}
+            onPhoneCall={() => onStartPhoneCall(conv)}
             onClose={() => setCallPopoverOpen(false)}
           />
         )}
       </div>
-      <IconBtn icon={Video} onClick={() => onStartCall("inapp-video", conv)} />
+      <IconBtn icon={Video} onClick={() => onStartInAppCall(conv, "video")} />
       <ChannelToggle
         value={effectiveConvChannel}
         onChange={onChannelChange}

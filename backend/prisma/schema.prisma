@@ -44,6 +44,42 @@ enum MessageStatus {
   FAILED
 }
 
+enum MessageType {
+  TEXT
+  CALL_RECORD
+}
+
+// Shared by Message.callKind (thread bubble) and Call.direction/lifecycle
+// tracking - the same three call surfaces from Phase 5's spec.
+enum CallKind {
+  INAPP_AUDIO
+  INAPP_VIDEO
+  PHONE
+}
+
+enum CallRecordStatus {
+  COMPLETED
+  MISSED
+  FAILED
+}
+
+enum CallDirection {
+  INBOUND
+  OUTBOUND
+}
+
+// Twilio's own CallStatus values (initiated/ringing/in-progress/completed/
+// failed) plus MISSED, which Twilio reports as "no-answer" or "completed"
+// with a ~0s duration - handleCallStatus normalises both to MISSED.
+enum CallLifecycleStatus {
+  INITIATED
+  RINGING
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+  MISSED
+}
+
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
@@ -134,6 +170,7 @@ model Conversation {
   contact   Contact?             @relation(fields: [contactId], references: [id], onDelete: SetNull)
   members   ConversationMember[]
   messages  Message[]
+  calls     Call[]
 
   @@index([workspaceId])
   @@index([contactId])
@@ -162,6 +199,15 @@ model Message {
   text           String
   status         MessageStatus @default(SENT)
   replyToId      String?
+  type           MessageType   @default(TEXT)
+  // Only set when type is CALL_RECORD - the call-summary bubble fields from
+  // modules/messages/service.ts createCallRecord. Kept on Message rather
+  // than a separate join to Call, since a call bubble can represent either
+  // a Twilio phone call OR an in-app WebRTC call (which has no Call row).
+  callKind       CallKind?
+  callDuration   Int?
+  callStatus     CallRecordStatus?
+  callStartedAt  DateTime?
   createdAt      DateTime      @default(now())
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
@@ -202,6 +248,31 @@ model Reaction {
 
   @@unique([messageId, userId, emoji])
   @@index([messageId])
+}
+
+// Twilio phone-call lifecycle tracking (calls.initiate/getHistory,
+// handleCallStatus) - distinct from the Message call_record bubble, which
+// is just the thread-visible summary and also covers in-app WebRTC calls
+// that never have a Twilio callSid at all.
+model Call {
+  id             String              @id @default(cuid())
+  // Nullable: an inbound call whose caller ID matches neither a Contact nor
+  // a User (see modules/calls/webhook.ts) still gets logged, just without a
+  // conversation to attach to.
+  conversationId String?
+  callSid        String?             @unique
+  fromNumber     String?
+  toNumber       String?
+  direction      CallDirection
+  status         CallLifecycleStatus @default(INITIATED)
+  duration       Int?
+  recordingUrl   String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId])
 }
 
 model Integration {

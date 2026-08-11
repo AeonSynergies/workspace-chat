@@ -8,6 +8,7 @@ import { notificationsRouter } from "../modules/notifications/router.js";
 import { smsRouter } from "../modules/sms/router.js";
 import { integrationsRouter } from "../modules/integrations/router.js";
 import { auditRouter } from "../modules/audit/router.js";
+import { callsRouter } from "../modules/calls/router.js";
 
 export const appRouter = router({
   workspace: workspaceRouter,
@@ -19,6 +20,7 @@ export const appRouter = router({
   sms: smsRouter,
   integrations: integrationsRouter,
   audit: auditRouter,
+  calls: callsRouter,
 });
 
 export type AppRouter = typeof appRouter;

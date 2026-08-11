@@ -9,12 +9,14 @@ import { createContext } from "./trpc/context.js";
 import { authRouter } from "./modules/auth/router.js";
 import { attachmentsRouter } from "./modules/messages/attachments.js";
 import { smsWebhookRouter } from "./modules/sms/webhook.js";
+import { voiceWebhookRouter } from "./modules/calls/webhook.js";
 import { initSocketServer } from "./lib/socket.js";
 import { subscribeToPresenceExpiry } from "./modules/members/presence.js";
 import "./modules/notifications/worker.js";
 import "./modules/sms/nudgeWorker.js";
 import "./modules/sms/broadcastWorker.js";
 import "./modules/contacts/inviteExpiryWorker.js";
+import "./modules/calls/callTimeoutWorker.js";
 
 const corsOrigins = (process.env.CORS_ORIGINS ?? "http://localhost:3000").split(",");
 
@@ -30,6 +32,7 @@ app.use(cors({ origin: corsOrigins, credentials: true }));
 
 // Twilio posts form-encoded webhooks; everything else in this API is JSON.
 app.use("/webhooks/twilio", express.urlencoded({ extended: false }), smsWebhookRouter);
+app.use("/webhooks/twilio/voice", express.urlencoded({ extended: false }), voiceWebhookRouter);
 
 app.use(express.json());
 

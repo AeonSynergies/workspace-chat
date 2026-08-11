@@ -12,14 +12,22 @@ import {
 } from "lucide-react";
 import type { CallControlsProps, CallCtrlProps } from "@/types";
 
-export function CallControls({ call, onUpdate, onEnd, variant }: CallControlsProps) {
+export function CallControls({
+  call,
+  onUpdate,
+  onToggleMute,
+  onToggleCamera,
+  onToggleShare,
+  onEnd,
+  variant,
+}: CallControlsProps) {
   if (variant === "minimized") {
     return (
       <div className="flex items-center gap-2 border-t px-3 py-2">
         <CallCtrl
           icon={call.muted ? MicOff : Mic}
           active={call.muted}
-          onClick={() => onUpdate({ muted: !call.muted })}
+          onClick={onToggleMute}
           small
         />
         <div className="flex-1" />
@@ -40,23 +48,18 @@ export function CallControls({ call, onUpdate, onEnd, variant }: CallControlsPro
         icon={call.muted ? MicOff : Mic}
         label={call.muted ? "Unmute" : "Mute"}
         active={call.muted}
-        onClick={() => onUpdate({ muted: !call.muted })}
+        onClick={onToggleMute}
       />
       {call.kind === "inapp-video" && (
         <CallCtrl
           icon={call.cameraOn ? Video : VideoOff}
           label="Cam"
           active={!call.cameraOn}
-          onClick={() => onUpdate({ cameraOn: !call.cameraOn })}
+          onClick={onToggleCamera}
         />
       )}
       {call.kind !== "phone" && (
-        <CallCtrl
-          icon={ScreenShare}
-          label="Share"
-          active={call.sharing}
-          onClick={() => onUpdate({ sharing: !call.sharing })}
-        />
+        <CallCtrl icon={ScreenShare} label="Share" active={call.sharing} onClick={onToggleShare} />
       )}
       {call.kind === "phone" && (
         <>

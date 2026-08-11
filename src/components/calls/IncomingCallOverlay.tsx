@@ -1,8 +1,25 @@
+import { useEffect } from "react";
 import { PhoneIncoming, PhoneOff, PhoneCall, MessageCircle } from "lucide-react";
 import type { IncomingCallOverlayProps } from "@/types";
 
-export function IncomingCallOverlay({ call, onAccept, onDecline }: IncomingCallOverlayProps) {
+const AUTO_DECLINE_MS = 30_000;
+
+export function IncomingCallOverlay({
+  call,
+  onAccept,
+  onDecline,
+  onQuickReply,
+}: IncomingCallOverlayProps) {
   const teal = call.kind === "phone";
+
+  useEffect(() => {
+    const timer = setTimeout(onDecline, AUTO_DECLINE_MS);
+    return () => clearTimeout(timer);
+    // Only re-arm if this becomes a genuinely different call; onDecline is
+    // stable enough in practice (see useCall.declineCall's empty dep array).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [call.callId]);
+
   return (
     <div
       className="fixed top-16 right-4 z-50 w-72 rounded-xl bg-card shadow-xl border-2 overflow-hidden animate-in slide-in-from-top-2"
@@ -41,7 +58,7 @@ export function IncomingCallOverlay({ call, onAccept, onDecline }: IncomingCallO
           </button>
         </div>
         <button
-          onClick={onDecline}
+          onClick={onQuickReply}
           className="mt-3 text-[11px] text-text-3 hover:text-primary flex items-center gap-1"
         >
           <MessageCircle className="h-3 w-3" /> Quick reply instead

@@ -1,5 +1,5 @@
 import { prisma } from "../../lib/prisma.js";
-import type { Channel, MessageStatus } from "@prisma/client";
+import type { Channel, MessageStatus, CallKind, CallRecordStatus } from "@prisma/client";
 import { getSocketServer, conversationRoom, userRoom, isUserConnected } from "../../lib/socket.js";
 import { touchLastActive } from "../members/presence.js";
 import { scheduleNudge } from "../../lib/bullmq.js";
@@ -187,4 +187,33 @@ async function emitConversationUpdate(
       lastMessage: { text: message.text, createdAt: message.createdAt.toISOString() },
     });
   }
+}
+
+export type CreateCallRecordInput = {
+  callKind: CallKind;
+  status: CallRecordStatus;
+  startedAt: Date;
+  duration?: number;
+};
+
+// Inserts the call-summary bubble a thread shows once a call ends - covers
+// both Twilio phone calls (modules/calls/service.ts handleCallStatus) and
+// in-app WebRTC calls (lib/socket.ts's call:end handler), neither of which
+// otherwise has a Message row of its own.
+export async function createCallRecord(conversationId: string, callData: CreateCallRecordInput) {
+  const message = await prisma.message.create({
+    data: {
+      conversationId,
+      channel: "INAPP",
+      text: "",
+      type: "CALL_RECORD",
+      callKind: callData.callKind,
+      callDuration: callData.duration,
+      callStatus: callData.status,
+      callStartedAt: callData.startedAt,
+    },
+    include: MESSAGE_INCLUDE,
+  });
+  getSocketServer().to(conversationRoom(conversationId)).emit("message:new", message);
+  return message;
 }

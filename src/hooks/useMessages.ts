@@ -32,6 +32,11 @@ function toMsg(m: ServerMessage, currentUserId: string | null): Msg {
     channel: fromBackendChannel(m.channel),
     status: m.status === "READ" ? "read" : m.status === "DELIVERED" ? "delivered" : "sent",
     reactions: counts.size ? Array.from(counts, ([emoji, count]) => ({ emoji, count })) : undefined,
+    type: m.type === "CALL_RECORD" ? "call_record" : "text",
+    callKind: m.callKind ?? undefined,
+    callDuration: m.callDuration ?? undefined,
+    callStatus: m.callStatus ?? undefined,
+    callStartedAt: m.callStartedAt ?? undefined,
   };
 }
 

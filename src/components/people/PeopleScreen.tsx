@@ -6,7 +6,12 @@ import { PersonDetail } from "@/components/people/PersonDetail";
 import { AddPersonModal } from "@/components/people/AddPersonModal";
 import type { PeopleScreenProps, PersonRow } from "@/types";
 
-export function PeopleScreen({ tab, setTab }: PeopleScreenProps) {
+export function PeopleScreen({
+  tab,
+  setTab,
+  onStartInAppCall,
+  onStartPhoneCall,
+}: PeopleScreenProps) {
   const [selected, setSelected] = useState<PersonRow | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const sectionTitle = tab === "members" ? "Members" : tab === "guests" ? "Guests" : "Contacts";
@@ -62,7 +67,14 @@ export function PeopleScreen({ tab, setTab }: PeopleScreenProps) {
         <PeopleList tab={tab} selected={selected} onSelect={setSelected} />
       </main>
 
-      {selected && <PersonDetail person={selected} onClose={() => setSelected(null)} />}
+      {selected && (
+        <PersonDetail
+          person={selected}
+          onClose={() => setSelected(null)}
+          onStartInAppCall={onStartInAppCall}
+          onStartPhoneCall={onStartPhoneCall}
+        />
+      )}
     </div>
   );
 }

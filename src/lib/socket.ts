@@ -17,7 +17,17 @@ export type ServerMessage = {
   author?: { id: string; name: string; initials: string; color: string } | null;
   attachments?: unknown[];
   reactions?: { id: string; messageId: string; userId: string; emoji: string }[];
+  type?: "TEXT" | "CALL_RECORD";
+  callKind?: "INAPP_AUDIO" | "INAPP_VIDEO" | "PHONE" | null;
+  callDuration?: number | null;
+  callStatus?: "COMPLETED" | "MISSED" | "FAILED" | null;
+  callStartedAt?: string | null;
 };
+
+export type CallSignal =
+  | { kind: "offer"; sdp: RTCSessionDescriptionInit }
+  | { kind: "answer"; sdp: RTCSessionDescriptionInit }
+  | { kind: "ice-candidate"; candidate: RTCIceCandidateInit };
 
 export type ServerToClientEvents = {
   "message:new": (message: ServerMessage) => void;
@@ -45,6 +55,20 @@ export type ServerToClientEvents = {
     changedAt: string;
   }) => void;
   "attachment:new": (attachment: { id: string; messageId: string; url: string }) => void;
+
+  "call:incoming": (payload: {
+    callId: string;
+    callType: "audio" | "video";
+    conversationId: string;
+    fromUserId: string;
+    from: { name: string; initials: string; color: string };
+  }) => void;
+  "call:accepted": (payload: { callId: string; by: string }) => void;
+  "call:declined": (payload: { callId: string; by: string }) => void;
+  "call:ended": (payload: { callId: string; by: string }) => void;
+  "call:signal": (payload: { fromUserId: string; signal: CallSignal }) => void;
+  "call:missed": (payload: { callId: string }) => void;
+  "call:updated": (payload: { callId: string; status: string; duration?: number | null }) => void;
 };
 
 export type ClientToServerEvents = {
@@ -60,6 +84,15 @@ export type ClientToServerEvents = {
   "typing:start": (data: { conversationId: string }) => void;
   "typing:stop": (data: { conversationId: string }) => void;
   "presence:heartbeat": (data?: { status?: "online" | "away" }) => void;
+
+  "call:initiate": (
+    data: { conversationId: string; callType: "audio" | "video"; targetUserIds: string[] },
+    callback?: (result: { callId: string }) => void,
+  ) => void;
+  "call:accept": (data: { callId: string }) => void;
+  "call:decline": (data: { callId: string }) => void;
+  "call:end": (data: { callId: string }) => void;
+  "call:signal": (data: { targetUserId: string; signal: CallSignal }) => void;
 };
 
 export type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
