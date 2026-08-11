@@ -252,10 +252,7 @@ export async function getCallSettings(workspaceId: string) {
   return workspace.callSettings ?? {};
 }
 
-export async function updateCallSettings(
-  workspaceId: string,
-  callSettings: Prisma.InputJsonValue,
-) {
+export async function updateCallSettings(workspaceId: string, callSettings: Prisma.InputJsonValue) {
   const workspace = await prisma.workspace.update({
     where: { id: workspaceId },
     data: { callSettings },

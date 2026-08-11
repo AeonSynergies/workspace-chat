@@ -66,11 +66,7 @@ export async function updatePrivacy(userId: string, privacy: Prisma.InputJsonVal
   return prisma.user.update({ where: { id: userId }, data: { privacy }, select: SELF_SELECT });
 }
 
-export async function setConversationMuted(
-  conversationId: string,
-  userId: string,
-  muted: boolean,
-) {
+export async function setConversationMuted(conversationId: string, userId: string, muted: boolean) {
   return prisma.conversationMember.update({
     where: { conversationId_userId: { conversationId, userId } },
     data: { muted },

@@ -67,5 +67,8 @@ export async function getOnboardingStatus(workspaceId: string) {
     where: { id: workspaceId },
     select: { onboardingCompletedAt: true },
   });
-  return { completed: workspace.onboardingCompletedAt !== null, completedAt: workspace.onboardingCompletedAt };
+  return {
+    completed: workspace.onboardingCompletedAt !== null,
+    completedAt: workspace.onboardingCompletedAt,
+  };
 }
