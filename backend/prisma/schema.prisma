@@ -169,21 +169,30 @@ model Contact {
 }
 
 model Conversation {
-  id             String           @id @default(cuid())
-  workspaceId    String
-  name           String
-  type           ConversationType
-  defaultChannel Channel          @default(INAPP)
-  initials       String
-  color          String
-  subtitle       String?
-  isExternal     Boolean          @default(false)
+  id               String           @id @default(cuid())
+  workspaceId      String
+  name             String
+  type             ConversationType
+  defaultChannel   Channel          @default(INAPP)
+  initials         String
+  color            String
+  subtitle         String?
+  isExternal       Boolean          @default(false)
   // Set for SMS-only conversations (external contacts) so sms.send can
   // resolve a recipient phone number server-side without the client having
   // to know or pass one - see modules/sms/service.ts.
-  contactId      String?
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
+  contactId        String?
+  // SDK embed context (Phase 7): links this conversation to an entity in a
+  // host app (CRM/ATS/Dispatch/Fleet/ERP) - see
+  // modules/integrations/sdk-router.ts's GET/POST /context. contextType +
+  // externalEntityId are the lookup key; context carries the richer typed
+  // payload the SDK's ContextCard renders (entity name, url, metadata),
+  // same Json? blob pattern as Integration.config elsewhere in this schema.
+  contextType      String?
+  externalEntityId String?
+  context          Json?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
   workspace Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   contact   Contact?             @relation(fields: [contactId], references: [id], onDelete: SetNull)
@@ -193,6 +202,7 @@ model Conversation {
 
   @@index([workspaceId])
   @@index([contactId])
+  @@index([workspaceId, contextType, externalEntityId])
 }
 
 model ConversationMember {

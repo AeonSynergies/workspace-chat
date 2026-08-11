@@ -97,3 +97,20 @@ export async function cancelCallTimeout(callId: string): Promise<void> {
   const existing = await callTimeoutQueue.getJob(callId);
   if (existing) await existing.remove();
 }
+
+// --- Outbound webhook delivery queue (Phase 7 SDK) --------------------------
+// One job per (integration, event) delivery attempt; the worker (modules/
+// integrations/webhookWorker.ts) does the actual signed HTTP POST. Retries -
+// the original attempt plus 3 more - are BullMQ's own attempts/backoff job
+// options rather than a hand-rolled loop, matching how every other queue
+// here delegates retry/scheduling semantics to BullMQ.
+
+export type WebhookDeliveryJobData = {
+  integrationId: string;
+  url: string;
+  secret: string;
+  event: string;
+  payload: unknown;
+};
+
+export const webhookQueue = createQueue<WebhookDeliveryJobData>("webhook-delivery");

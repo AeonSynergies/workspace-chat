@@ -5,6 +5,7 @@ import { getSocketServer, userRoom, conversationRoom } from "../../lib/socket.js
 import { sendSMS, formatPhoneNumber } from "../sms/twilio.js";
 import { createQueue } from "../../lib/bullmq.js";
 import { logAudit } from "../audit/service.js";
+import { deliverWebhook } from "../integrations/webhooks.js";
 
 const INVITE_SECRET =
   process.env.JWT_INVITE_SECRET ?? process.env.JWT_ACCESS_SECRET ?? "dev-access-secret";
@@ -18,9 +19,11 @@ export async function createContact(
   workspaceId: string,
   data: { name: string; phone: string; color: string; initials: string },
 ) {
-  return prisma.contact.create({
+  const contact = await prisma.contact.create({
     data: { workspaceId, status: "Invite Sent", invitedAt: new Date(), ...data },
   });
+  await deliverWebhook(workspaceId, "contact.created", contact);
+  return contact;
 }
 
 export async function resendInvite(contactId: string) {
@@ -83,6 +86,7 @@ export async function resolveInboundContact(
 
   if (isNewContact) {
     await notifyAuthorizedUsersOfNewContact(workspaceId, contact, conversation);
+    await deliverWebhook(workspaceId, "contact.created", contact);
   }
 
   return { contact, conversation, isNewContact };

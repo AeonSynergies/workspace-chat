@@ -113,6 +113,20 @@ export async function login(
   };
 }
 
+// Issues a real access/refresh token pair for a user that's already been
+// resolved by some other flow — used by modules/integrations/sdk-router.ts's
+// token exchange, where the "authentication" already happened (the host app
+// vouches for its own user; we've verified its API key) so there's no
+// password to check, unlike login() above.
+export async function issueTokensForUser(
+  user: { id: string; email: string },
+  deviceLabel?: string,
+): Promise<{ accessToken: string; refreshToken: string }> {
+  const { sessionId, refreshToken } = await issueSession(user.id, deviceLabel);
+  const accessToken = signAccessToken({ sub: user.id, email: user.email, sid: sessionId });
+  return { accessToken, refreshToken };
+}
+
 export async function refresh(
   refreshToken: string,
 ): Promise<{ accessToken: string; refreshToken: string }> {

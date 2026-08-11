@@ -1,0 +1,29 @@
+{
+  "name": "@workspace/sdk-react",
+  "version": "0.1.0",
+  "private": false,
+  "type": "module",
+  "description": "React bindings for @workspace/sdk (Workspace Chat Integration SDK).",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@workspace/sdk": "file:../sdk"
+  },
+  "peerDependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "^5.7.2"
+  }
+}
