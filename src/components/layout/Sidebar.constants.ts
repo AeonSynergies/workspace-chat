@@ -30,6 +30,7 @@ export const CONVERSATIONS: ConversationsByTab = {
           color: "#0F8A78",
           subtitle: "Away · Dispatcher · Dispatch",
           external: false,
+          phone: "+15550001234",
         },
         {
           id: "3",
@@ -73,6 +74,7 @@ export const CONVERSATIONS: ConversationsByTab = {
           color: "#DC2626",
           subtitle: "External · Candidate",
           external: true,
+          phone: "+15559876543",
         },
       ],
     },

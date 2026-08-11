@@ -1,6 +1,8 @@
 import { prisma } from "../../lib/prisma.js";
 import type { Channel, MessageStatus } from "@prisma/client";
-import { getSocketServer, conversationRoom, userRoom } from "../../lib/socket.js";
+import { getSocketServer, conversationRoom, userRoom, isUserConnected } from "../../lib/socket.js";
+import { touchLastActive } from "../members/presence.js";
+import { scheduleNudge } from "../../lib/bullmq.js";
 
 const MESSAGE_INCLUDE = { author: true, attachments: true, reactions: true } as const;
 
@@ -25,7 +27,37 @@ export async function createMessage(input: CreateMessageInput) {
 
   getSocketServer().to(conversationRoom(input.conversationId)).emit("message:new", message);
   await emitConversationUpdate(input.conversationId, message);
+  await scheduleNudgesForRecipients(input.conversationId, input.authorId, message.text);
   return message;
+}
+
+// Sending a message counts as activity for the sender; any other member of
+// the conversation who's currently disconnected gets a nudge queued (see
+// lib/bullmq.ts scheduleNudge) rather than being emailed/pushed immediately -
+// it only actually sends if they're still inactive when the delay elapses.
+async function scheduleNudgesForRecipients(
+  conversationId: string,
+  authorId: string,
+  messageText: string,
+): Promise<void> {
+  const conversation = await prisma.conversation.findUnique({
+    where: { id: conversationId },
+    select: { workspaceId: true },
+  });
+  if (!conversation) return;
+
+  await touchLastActive(conversation.workspaceId, authorId);
+
+  const members = await prisma.conversationMember.findMany({
+    where: { conversationId, userId: { not: authorId } },
+    select: { userId: true },
+  });
+  const preview = messageText.length > 100 ? `${messageText.slice(0, 100)}…` : messageText;
+  for (const { userId } of members) {
+    if (!isUserConnected(userId)) {
+      await scheduleNudge(conversation.workspaceId, userId, preview);
+    }
+  }
 }
 
 // No cursor: latest `limit` messages (initial thread view). With cursor (the

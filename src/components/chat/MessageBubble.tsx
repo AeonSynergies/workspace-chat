@@ -1,7 +1,7 @@
-import { CheckCheck, Hash } from "lucide-react";
+import { Check, CheckCheck, Hash, X } from "lucide-react";
 import type { MessageBubbleProps } from "@/types";
 
-export function MessageBubble({ msg, showAuthor }: MessageBubbleProps) {
+export function MessageBubble({ msg, showAuthor, onRetry }: MessageBubbleProps) {
   const isMe = msg.from === "me";
   const isSms = msg.channel === "sms";
   const bubbleClass = isMe
@@ -35,12 +35,30 @@ export function MessageBubble({ msg, showAuthor }: MessageBubbleProps) {
           >
             {isSms ? "SMS" : "In-App"}
           </span>
-          {isMe && msg.status && (
+          {isMe && msg.status && msg.status !== "failed" && (
             <span
               className={`flex items-center gap-0.5 text-[10px] ${msg.status === "read" ? "text-secondary" : "text-text-3"}`}
             >
-              <CheckCheck className="h-3 w-3" />
+              {msg.status === "sent" ? (
+                <Check className="h-3 w-3" />
+              ) : (
+                <CheckCheck className="h-3 w-3" />
+              )}
               {msg.status[0].toUpperCase() + msg.status.slice(1)}
+            </span>
+          )}
+          {isMe && msg.status === "failed" && (
+            <span className="flex items-center gap-1 text-[10px] text-error">
+              <X className="h-3 w-3" />
+              Failed
+              {onRetry && (
+                <button
+                  onClick={() => onRetry(msg.id)}
+                  className="font-medium underline hover:no-underline"
+                >
+                  Retry
+                </button>
+              )}
             </span>
           )}
         </div>

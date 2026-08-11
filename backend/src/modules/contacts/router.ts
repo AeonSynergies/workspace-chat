@@ -29,4 +29,16 @@ export const contactsRouter = router({
   delete: protectedProcedure
     .input(z.object({ contactId: z.string() }))
     .mutation(({ input }) => contactsService.deleteContact(input.contactId)),
+
+  sendInvite: protectedProcedure
+    .input(z.object({ contactId: z.string() }))
+    .mutation(({ input, ctx }) =>
+      contactsService.sendWorkspaceInvite(input.contactId, ctx.user.id),
+    ),
+
+  upgradeToExternal: protectedProcedure
+    .input(z.object({ contactId: z.string() }))
+    .mutation(({ input, ctx }) =>
+      contactsService.upgradeContactToExternal(input.contactId, ctx.user.id),
+    ),
 });

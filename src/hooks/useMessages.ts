@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { CONVERSATIONS } from "@/components/layout/Sidebar.constants";
 import type { Channel, Conversation, Msg } from "@/types";
-import { trpc } from "@/lib/api";
+import { trpc, sendSMSMessage } from "@/lib/api";
 import { getSocket, type ServerMessage } from "@/lib/socket";
 import { getSession } from "@/lib/auth";
 
@@ -200,8 +200,17 @@ export function useMessages() {
     }
   }, [activeConvId, currentUserId, loading, hasMore]);
 
+  const reconcileTemp = useCallback((tempId: string, savedMsg: Msg) => {
+    setMessages((prev) => {
+      const withoutTemp = prev.filter((m) => m.id !== tempId);
+      return withoutTemp.some((m) => m.id === savedMsg.id)
+        ? withoutTemp
+        : [...withoutTemp, savedMsg];
+    });
+  }, []);
+
   const sendMessage = useCallback(
-    (text: string) => {
+    (text: string, mediaFile?: File) => {
       const trimmed = text.trim();
       if (!trimmed) return;
 
@@ -216,6 +225,20 @@ export function useMessages() {
       };
       setMessages((prev) => [...prev, optimistic]);
 
+      if (composerChannel === "sms") {
+        sendSMSMessage(activeConvId, trimmed, mediaFile)
+          .then(({ message, dispatchError }) => {
+            const savedMsg = toMsg(message as unknown as ServerMessage, currentUserId);
+            reconcileTemp(tempId, dispatchError ? { ...savedMsg, status: "failed" } : savedMsg);
+            if (dispatchError) console.warn("sms.send failed:", dispatchError);
+          })
+          .catch((err) => {
+            console.warn("SMS message creation failed:", err);
+            setMessages((prev) => prev.filter((m) => m.id !== tempId));
+          });
+        return;
+      }
+
       trpc.messages.send
         .mutate({
           conversationId: activeConvId,
@@ -223,20 +246,33 @@ export function useMessages() {
           text: trimmed,
         })
         .then((saved) => {
-          const savedMsg = toMsg(saved as unknown as ServerMessage, currentUserId);
-          setMessages((prev) => {
-            const withoutTemp = prev.filter((m) => m.id !== tempId);
-            return withoutTemp.some((m) => m.id === savedMsg.id)
-              ? withoutTemp
-              : [...withoutTemp, savedMsg];
-          });
+          reconcileTemp(tempId, toMsg(saved as unknown as ServerMessage, currentUserId));
         })
         .catch((err) => {
           console.warn("messages.send failed:", err);
           setMessages((prev) => prev.filter((m) => m.id !== tempId));
         });
     },
-    [activeConvId, composerChannel, currentUserId],
+    [activeConvId, composerChannel, currentUserId, reconcileTemp],
+  );
+
+  // Re-dispatches an already-persisted (but failed) SMS by messageId — the
+  // Retry button in MessageBubble for a "failed" message.
+  const retrySMS = useCallback(
+    (messageId: string) => {
+      const target = messages.find((m) => m.id === messageId);
+      if (!target) return;
+      setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, status: "sent" } : m)));
+      trpc.sms.send
+        .mutate({ conversationId: activeConvId, messageId, body: target.text })
+        .catch((err) => {
+          console.warn("sms retry failed:", err);
+          setMessages((prev) =>
+            prev.map((m) => (m.id === messageId ? { ...m, status: "failed" } : m)),
+          );
+        });
+    },
+    [activeConvId, messages],
   );
 
   const reactToMessage = useCallback((messageId: string, emoji: string, remove = false) => {
@@ -285,5 +321,6 @@ export function useMessages() {
     loadOlderMessages,
     sendMessage,
     reactToMessage,
+    retrySMS,
   };
 }

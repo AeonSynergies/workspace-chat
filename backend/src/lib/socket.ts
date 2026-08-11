@@ -8,6 +8,7 @@ import { prisma } from "./prisma.js";
 // bound by the time any of these modules' top-level code runs.
 import { createMessage, markConversationRead } from "../modules/messages/service.js";
 import * as presence from "../modules/members/presence.js";
+import { cancelNudge } from "./bullmq.js";
 
 let io: SocketIOServer | undefined;
 
@@ -52,6 +53,9 @@ async function handleConnection(socket: Socket): Promise<void> {
   if (workspaceId) {
     socket.join(workspaceRoom(workspaceId));
     await presence.setPresence(workspaceId, userId, "online");
+    // The user is here now - don't let a nudge scheduled while they were
+    // disconnected fire on top of a conversation they can already see.
+    await cancelNudge(workspaceId, userId);
   }
 
   const memberships = await prisma.conversationMember.findMany({
@@ -120,6 +124,12 @@ async function handleConnection(socket: Socket): Promise<void> {
 export function getSocketServer(): SocketIOServer {
   if (!io) throw new Error("Socket.io server has not been initialized yet");
   return io;
+}
+
+// Used by the SMS nudge scheduler (modules/messages/service.ts) to skip
+// nudging someone who's already looking at the app.
+export function isUserConnected(userId: string): boolean {
+  return !!io?.sockets.adapter.rooms.get(userRoom(userId))?.size;
 }
 
 export function conversationRoom(conversationId: string): string {

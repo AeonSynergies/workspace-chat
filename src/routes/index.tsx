@@ -61,6 +61,7 @@ function WorkspaceApp() {
     hasMore,
     loadOlderMessages,
     sendMessage,
+    retrySMS,
   } = useMessages();
 
   const { typingUserIds, notifyTyping } = useTyping(activeConvId);
@@ -213,6 +214,7 @@ function WorkspaceApp() {
                 hasMore={hasMore}
                 onLoadOlder={loadOlderMessages}
                 typingCount={typingUserIds.length}
+                onRetry={retrySMS}
               />
 
               <Composer
