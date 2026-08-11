@@ -41,4 +41,23 @@ export const callsRouter = router({
     .mutation(({ input, ctx }) =>
       callsService.initiateGroupCall(input.conversationId, ctx.user.id),
     ),
+
+  getSettings: protectedProcedure
+    .input(z.object({ workspaceId: z.string() }))
+    .query(({ input }) => callsService.getCallSettings(input.workspaceId)),
+
+  updateSettings: protectedProcedure
+    .input(
+      z.object({
+        workspaceId: z.string(),
+        inAppCallsEnabled: z.boolean().optional(),
+        phoneCallsEnabled: z.boolean().optional(),
+        recordingEnabled: z.boolean().optional(),
+        groupCallsEnabled: z.boolean().optional(),
+      }),
+    )
+    .mutation(({ input }) => {
+      const { workspaceId, ...settings } = input;
+      return callsService.updateCallSettings(workspaceId, settings);
+    }),
 });

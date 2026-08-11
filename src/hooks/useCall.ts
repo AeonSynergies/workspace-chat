@@ -5,6 +5,14 @@ import { getSocket, type CallSignal } from "@/lib/socket";
 import { trpc } from "@/lib/api";
 import * as twilioVoice from "@/lib/twilio-voice";
 import * as webrtc from "@/lib/webrtc";
+import { toast } from "@/lib/toast";
+
+function formatDuration(ms: number): string {
+  const totalSeconds = Math.max(0, Math.round(ms / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+}
 
 export type CallStatusValue = "idle" | "calling" | "ringing" | "connected" | "ended";
 
@@ -352,6 +360,7 @@ export function useCall() {
         getSocket()?.emit("call:end", { callId: current.callId });
       }
       webrtc.closePeerConnection();
+      if (current) toast.info(`Call ended · ${formatDuration(Date.now() - current.startedAt)}`);
       return null;
     });
     setCallStatus("idle");

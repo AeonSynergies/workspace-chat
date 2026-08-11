@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import jwt, { type SignOptions } from "jsonwebtoken";
 import { randomUUID } from "node:crypto";
+import { generateSecret, generateURI, verify as verifyOTP } from "otplib";
 import { prisma } from "../../lib/prisma.js";
 import { redis } from "../../lib/redis.js";
 
@@ -9,8 +10,12 @@ const REFRESH_SECRET = process.env.JWT_REFRESH_SECRET ?? "dev-refresh-secret";
 const ACCESS_TTL = (process.env.JWT_ACCESS_TTL ?? "15m") as SignOptions["expiresIn"];
 const REFRESH_TTL_DAYS = Number(process.env.JWT_REFRESH_TTL_DAYS ?? "7");
 const REFRESH_TTL_SECONDS = REFRESH_TTL_DAYS * 24 * 60 * 60;
+const TWO_FACTOR_PENDING_TTL_SECONDS = 10 * 60;
 
-export type AccessTokenPayload = { sub: string; email: string };
+// sid ties an access token to the Redis session it was minted from, so a
+// request can tell "am I the session being revoked" (getSessions/revokeSession
+// below) without a separate lookup.
+export type AccessTokenPayload = { sub: string; email: string; sid: string };
 
 export function signAccessToken(payload: AccessTokenPayload): string {
   return jwt.sign(payload, ACCESS_SECRET, { expiresIn: ACCESS_TTL });
@@ -45,7 +50,7 @@ async function issueSession(
   userId: string,
   deviceLabel?: string | null,
   userAgent?: string | null,
-): Promise<string> {
+): Promise<{ sessionId: string; refreshToken: string }> {
   const sessionId = randomUUID();
   const record: SessionRecord = {
     userId,
@@ -60,9 +65,10 @@ async function issueSession(
     .sadd(userSessionsKey(userId), sessionId)
     .exec();
 
-  return jwt.sign({ sid: sessionId }, REFRESH_SECRET, {
+  const refreshToken = jwt.sign({ sid: sessionId }, REFRESH_SECRET, {
     expiresIn: `${REFRESH_TTL_DAYS}d` as SignOptions["expiresIn"],
   });
+  return { sessionId, refreshToken };
 }
 
 async function readSession(sessionId: string): Promise<SessionRecord | null> {
@@ -70,7 +76,7 @@ async function readSession(sessionId: string): Promise<SessionRecord | null> {
   return raw ? (JSON.parse(raw) as SessionRecord) : null;
 }
 
-async function revokeSession(sessionId: string, userId: string): Promise<void> {
+export async function revokeSession(sessionId: string, userId: string): Promise<void> {
   await redis.multi().del(sessionKey(sessionId)).srem(userSessionsKey(userId), sessionId).exec();
 }
 
@@ -91,8 +97,8 @@ export async function login(
   const valid = await bcrypt.compare(password, user.passwordHash);
   if (!valid) throw new Error("Invalid email or password");
 
-  const accessToken = signAccessToken({ sub: user.id, email: user.email });
-  const refreshToken = await issueSession(user.id, deviceLabel, userAgent);
+  const { sessionId, refreshToken } = await issueSession(user.id, deviceLabel, userAgent);
+  const accessToken = signAccessToken({ sub: user.id, email: user.email, sid: sessionId });
 
   return {
     accessToken,
@@ -127,8 +133,12 @@ export async function refresh(
   await revokeSession(decoded.sid, session.userId);
 
   const user = await prisma.user.findUniqueOrThrow({ where: { id: session.userId } });
-  const accessToken = signAccessToken({ sub: user.id, email: user.email });
-  const newRefreshToken = await issueSession(user.id, session.deviceLabel, session.userAgent);
+  const { sessionId, refreshToken: newRefreshToken } = await issueSession(
+    user.id,
+    session.deviceLabel,
+    session.userAgent,
+  );
+  const accessToken = signAccessToken({ sub: user.id, email: user.email, sid: sessionId });
 
   return { accessToken, refreshToken: newRefreshToken };
 }
@@ -162,4 +172,72 @@ export async function listActiveSessions(
     }
   }
   return sessions;
+}
+
+// Same list, shaped for the Security & Privacy "active sessions" UI: flags
+// which entry is the one the caller is currently making this request with,
+// so the client can grey out its own revoke button.
+export async function getSessions(userId: string, currentSessionId?: string | null) {
+  const sessions = await listActiveSessions(userId);
+  return sessions.map((session) => ({ ...session, current: session.id === currentSessionId }));
+}
+
+export async function changePassword(
+  userId: string,
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  const valid = await bcrypt.compare(currentPassword, user.passwordHash);
+  if (!valid) throw new Error("Current password is incorrect");
+  const passwordHash = await bcrypt.hash(newPassword, 10);
+  await prisma.user.update({ where: { id: userId }, data: { passwordHash } });
+}
+
+function twoFactorPendingKey(userId: string): string {
+  return `2fa:pending:${userId}`;
+}
+
+// Secret is generated and briefly held in Redis (not yet on the User row)
+// until verifyTwoFactorSetup confirms the client actually scanned it and can
+// produce a valid code — mirrors issueSession's "don't persist until proven
+// usable" shape. The QR image itself is rendered client-side from otpauthUrl
+// (via the frontend's qrcode package), so the backend never handles image bytes.
+export async function generateTwoFactorSecret(
+  userId: string,
+  email: string,
+): Promise<{ secret: string; otpauthUrl: string }> {
+  const secret = generateSecret();
+  await redis.set(twoFactorPendingKey(userId), secret, "EX", TWO_FACTOR_PENDING_TTL_SECONDS);
+  const otpauthUrl = generateURI({ issuer: "Workspace Chat", label: email, secret });
+  return { secret, otpauthUrl };
+}
+
+export async function verifyTwoFactorSetup(userId: string, code: string): Promise<void> {
+  const secret = await redis.get(twoFactorPendingKey(userId));
+  if (!secret) throw new Error("No pending 2FA setup — request a new QR code");
+  const result = await verifyOTP({ token: code, secret });
+  if (!result.valid) {
+    throw new Error("Invalid verification code");
+  }
+  await prisma.user.update({
+    where: { id: userId },
+    data: { twoFactorSecret: secret, twoFactorEnabled: true },
+  });
+  await redis.del(twoFactorPendingKey(userId));
+}
+
+export async function disableTwoFactor(userId: string, code: string): Promise<void> {
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  if (!user.twoFactorEnabled || !user.twoFactorSecret) {
+    throw new Error("Two-factor authentication is not enabled");
+  }
+  const result = await verifyOTP({ token: code, secret: user.twoFactorSecret });
+  if (!result.valid) {
+    throw new Error("Invalid verification code");
+  }
+  await prisma.user.update({
+    where: { id: userId },
+    data: { twoFactorSecret: null, twoFactorEnabled: false },
+  });
 }

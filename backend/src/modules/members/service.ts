@@ -1,8 +1,84 @@
 import { prisma } from "../../lib/prisma.js";
-import type { WorkspaceRole } from "@prisma/client";
+import type { Prisma, WorkspaceRole } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
 import { logAudit } from "../audit/service.js";
+
+// Fields safe to return to the client for "my own profile" reads — excludes
+// passwordHash and twoFactorSecret the same way login()/inviteMember() never
+// echo them back either.
+const SELF_SELECT = {
+  id: true,
+  email: true,
+  name: true,
+  initials: true,
+  color: true,
+  phone: true,
+  bio: true,
+  avatarUrl: true,
+  timezone: true,
+  language: true,
+  settings: true,
+  notificationPrefs: true,
+  privacy: true,
+  twoFactorEnabled: true,
+  createdAt: true,
+} satisfies Prisma.UserSelect;
+
+export async function getSelf(userId: string) {
+  return prisma.user.findUniqueOrThrow({ where: { id: userId }, select: SELF_SELECT });
+}
+
+// Personal profile/settings/notification/privacy updates are self-service —
+// unlike inviteMember/updateMemberRole/removeMember above, nobody is acting
+// on someone else's behalf or on the workspace itself, so these intentionally
+// skip logAudit (which is scoped to workspace-administration actions).
+export async function updateProfile(
+  userId: string,
+  data: {
+    name?: string;
+    bio?: string;
+    avatarUrl?: string;
+    phone?: string;
+    timezone?: string;
+    language?: string;
+  },
+) {
+  return prisma.user.update({ where: { id: userId }, data, select: SELF_SELECT });
+}
+
+export async function updateSettings(userId: string, settings: Prisma.InputJsonValue) {
+  return prisma.user.update({ where: { id: userId }, data: { settings }, select: SELF_SELECT });
+}
+
+export async function updateNotificationPrefs(
+  userId: string,
+  notificationPrefs: Prisma.InputJsonValue,
+) {
+  return prisma.user.update({
+    where: { id: userId },
+    data: { notificationPrefs },
+    select: SELF_SELECT,
+  });
+}
+
+export async function updatePrivacy(userId: string, privacy: Prisma.InputJsonValue) {
+  return prisma.user.update({ where: { id: userId }, data: { privacy }, select: SELF_SELECT });
+}
+
+export async function setConversationMuted(conversationId: string, userId: string, muted: boolean) {
+  return prisma.conversationMember.update({
+    where: { conversationId_userId: { conversationId, userId } },
+    data: { muted },
+  });
+}
+
+export async function listMutedConversations(userId: string) {
+  return prisma.conversationMember.findMany({
+    where: { userId, muted: true },
+    include: { conversation: true },
+  });
+}
 
 export async function listMembers(workspaceId: string) {
   return prisma.workspaceMember.findMany({

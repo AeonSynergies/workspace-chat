@@ -1,7 +1,15 @@
-import { Download } from "lucide-react";
+import { Download, Files as FilesIcon } from "lucide-react";
 import { FileIcon } from "@/components/files/FileIcon";
+import { EmptyState } from "@/components/ui/empty-state";
 import { FILES } from "@/components/files/FileList.constants";
 import type { FileListProps } from "@/types";
+
+const EMPTY_COPY: Record<FileListProps["tab"], string> = {
+  all: "Files shared in this workspace's conversations will show up here.",
+  images: "Images shared in conversations will show up here.",
+  docs: "Documents and spreadsheets shared in conversations will show up here.",
+  other: "Other file types shared in conversations will show up here.",
+};
 
 export function FileList({ tab, view, selected, onSelect }: FileListProps) {
   const filtered = FILES.filter((f) =>
@@ -13,6 +21,10 @@ export function FileList({ tab, view, selected, onSelect }: FileListProps) {
           ? f.kind === "doc" || f.kind === "sheet"
           : f.kind === "other",
   );
+
+  if (filtered.length === 0) {
+    return <EmptyState icon={FilesIcon} title="No files here yet" description={EMPTY_COPY[tab]} />;
+  }
 
   return view === "list" ? (
     <table className="w-full text-[13px]">

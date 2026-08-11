@@ -4,6 +4,8 @@ import type { Channel, Conversation, Msg } from "@/types";
 import { trpc, sendSMSMessage } from "@/lib/api";
 import { getSocket, type ServerMessage } from "@/lib/socket";
 import { getSession } from "@/lib/auth";
+import { toastError } from "@/lib/trpc-errors";
+import { toast } from "@/lib/toast";
 
 const PAGE_SIZE = 50;
 
@@ -235,11 +237,15 @@ export function useMessages() {
           .then(({ message, dispatchError }) => {
             const savedMsg = toMsg(message as unknown as ServerMessage, currentUserId);
             reconcileTemp(tempId, dispatchError ? { ...savedMsg, status: "failed" } : savedMsg);
-            if (dispatchError) console.warn("sms.send failed:", dispatchError);
+            if (dispatchError) {
+              console.warn("sms.send failed:", dispatchError);
+              toast.error(`SMS failed to send: ${dispatchError}`);
+            }
           })
           .catch((err) => {
             console.warn("SMS message creation failed:", err);
             setMessages((prev) => prev.filter((m) => m.id !== tempId));
+            toastError(err, "Couldn't send that message");
           });
         return;
       }
@@ -256,6 +262,7 @@ export function useMessages() {
         .catch((err) => {
           console.warn("messages.send failed:", err);
           setMessages((prev) => prev.filter((m) => m.id !== tempId));
+          toastError(err, "Couldn't send that message");
         });
     },
     [activeConvId, composerChannel, currentUserId, reconcileTemp],
@@ -275,6 +282,7 @@ export function useMessages() {
           setMessages((prev) =>
             prev.map((m) => (m.id === messageId ? { ...m, status: "failed" } : m)),
           );
+          toastError(err, "Retry failed — still couldn't send that message");
         });
     },
     [activeConvId, messages],

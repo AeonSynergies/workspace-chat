@@ -30,6 +30,10 @@ dist-ssr
 !.vscode/extensions.json
 .idea
 .DS_Store
+
+# Claude Code local session/tooling state (settings, agent worktrees) -
+# machine/session-specific, not application source.
+.claude/
 *.suo
 *.ntvs*
 *.njsproj

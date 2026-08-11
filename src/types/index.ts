@@ -169,6 +169,17 @@ export type IncomingCall = {
   color: string;
 };
 
+// SearchOverlay's mock result data (layout/Header.tsx) — see that file's
+// local SEARCH_RESULTS array.
+export type SearchResult = {
+  section: "messages" | "people" | "files";
+  avatar?: string;
+  color?: string;
+  icon?: React.ComponentType<{ className?: string }>;
+  title: string;
+  subtitle: string;
+};
+
 export type NotificationItem = {
   type: "reply" | "message" | "mention" | "system";
   who: string;
@@ -196,6 +207,41 @@ export type SectionMeta = {
 };
 
 export type NavGroup = { group: string; items: string[] };
+
+// Shapes of the Json? blobs on User.settings/notificationPrefs/privacy (see
+// backend/src/modules/members/router.ts's settingsSchema/notificationPrefs
+// Schema/privacySchema) — all-partial since the client only ever sends the
+// keys it's changing and the blob is null until first saved.
+export type UserSettings = {
+  theme?: "light" | "dark" | "system";
+  density?: "comfortable" | "compact";
+  fontSize?: "small" | "medium" | "large";
+  sendOnEnter?: boolean;
+  showReadReceipts?: boolean;
+  messageSound?: boolean;
+  callRingtone?: boolean;
+};
+
+export type UserNotificationPrefs = {
+  desktopEnabled?: boolean;
+  emailEnabled?: boolean;
+  smsEnabled?: boolean;
+  emailFrequency?: "immediately" | "hourly" | "daily" | "never";
+  inactivityThresholdMinutes?: number;
+};
+
+export type UserPrivacySettings = {
+  profileVisibility?: "everyone" | "workspace" | "nobody";
+  presenceVisibility?: "everyone" | "workspace" | "nobody";
+  readReceiptsEnabled?: boolean;
+};
+
+export type CallSettingsBlob = {
+  inAppCallsEnabled?: boolean;
+  phoneCallsEnabled?: boolean;
+  recordingEnabled?: boolean;
+  groupCallsEnabled?: boolean;
+};
 
 /* ============ Component prop types ============ */
 
@@ -240,6 +286,7 @@ export type HeaderProps = {
   onSearchOpen: () => void;
   profileOpen: boolean;
   setProfileOpen: (v: boolean) => void;
+  onOpenProfileScreen: (screen: Exclude<ProfileScreenKey, null>) => void;
 };
 export type NotificationsPanelProps = { onClose: () => void };
 export type SearchOverlayProps = { onClose: () => void };
@@ -442,17 +489,77 @@ export type CallCtrlProps = {
 // settings/*
 export type SettingRowProps = { label: string; hint?: string; children: React.ReactNode };
 export type TextFieldProps = { value: string };
-export type SelectFieldProps = { value: string; options: string[] };
+export type SelectFieldProps = {
+  value: string;
+  options: string[];
+  // Controlled mode (PersonalSettings/NotificationPrefs/SecurityPrivacy/
+  // CallSettings): pass onChange to drive it from parent state instead of
+  // the original uncontrolled defaultValue-only behavior used by the static
+  // SmsSettings/DefaultsSettings panels.
+  onChange?: (value: string) => void;
+};
 
 // profile/ProfileMenu
-export type ProfileMenuProps = { open: boolean; onOpenChange: (v: boolean) => void };
+export type ProfileScreenKey = "profile" | "personal" | "notifications" | "security" | null;
+export type ProfileMenuProps = {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onOpenScreen: (screen: Exclude<ProfileScreenKey, null>) => void;
+};
 export type ProfileMenuItemProps = {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
+  onClick?: () => void;
 };
+
+// profile/ProfileScreenOverlay
+export type ProfileScreenOverlayProps = {
+  title: string;
+  subtitle?: string;
+  onClose: () => void;
+  children: React.ReactNode;
+};
+
+// profile/MyProfile, PersonalSettings, NotificationPrefs, SecurityPrivacy
+// take no props — each fetches members.me itself (see file-level comments).
+
+// profile/ProfileFormControls (shared by the 4 profile screens above)
+export type ProfileFormFieldProps = { label: string; error?: string; children: React.ReactNode };
+
+// onboarding/OnboardingWizard
+export type OnboardingStep = 1 | 2 | 3 | 4;
+export type OnboardingWizardProps = { workspaceId: string; onComplete: () => void };
+export type InviteRow = { email: string; name: string; role: WorkspaceRoleOption };
+export type WorkspaceRoleOption = "ADMIN" | "AUTH_USER" | "MEMBER" | "EXTERNAL";
 
 /* ============ Shared ui/ atom prop types ============ */
 
 export type PresenceDotProps = { status: PresenceStatus; className?: string };
 export type RoleBadgeProps = { role: string };
-export type ToggleRowProps = { label: string; defaultOn?: boolean };
+export type ToggleRowProps = {
+  label: string;
+  defaultOn?: boolean;
+  // Controlled mode: pass both to drive the switch from parent state
+  // (persisted screens like PersonalSettings/NotificationPrefs/CallSettings)
+  // instead of ToggleRow's own uncontrolled `defaultOn` state (still used
+  // as-is by the static SmsSettings/DefaultsSettings/RolesSettings panels).
+  checked?: boolean;
+  onChange?: (value: boolean) => void;
+};
+
+// ui/empty-state
+export type EmptyStateProps = {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  description: string;
+  action?: { label: string; onClick: () => void };
+  className?: string;
+};
+
+// ui/LoadingSkeleton
+export type ConversationListSkeletonProps = { rows?: number };
+export type MessageListSkeletonProps = { rows?: number };
+export type TableRowSkeletonProps = { rows?: number; columns?: number };
+
+// ui/ErrorBoundary
+export type ErrorBoundaryProps = { children: React.ReactNode; fallback?: React.ReactNode };

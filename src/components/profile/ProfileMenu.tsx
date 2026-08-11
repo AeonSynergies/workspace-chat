@@ -2,7 +2,7 @@ import { useRef, useState, useEffect } from "react";
 import { Check, UserCog, BellRing, Sliders, ShieldCheck, LogOut } from "lucide-react";
 import type { ProfileMenuProps, ProfileMenuItemProps } from "@/types";
 
-export function ProfileMenu({ open, onOpenChange }: ProfileMenuProps) {
+export function ProfileMenu({ open, onOpenChange, onOpenScreen }: ProfileMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [presence, setPresence] = useState<"online" | "away" | "dnd" | "offline">("online");
 
@@ -71,10 +71,38 @@ export function ProfileMenu({ open, onOpenChange }: ProfileMenuProps) {
           </div>
 
           <div className="py-1 border-b">
-            <ProfileMenuItem icon={UserCog} label="My Profile" />
-            <ProfileMenuItem icon={BellRing} label="Notification preferences" />
-            <ProfileMenuItem icon={Sliders} label="Personal settings" />
-            <ProfileMenuItem icon={ShieldCheck} label="Security & privacy" />
+            <ProfileMenuItem
+              icon={UserCog}
+              label="My Profile"
+              onClick={() => {
+                onOpenChange(false);
+                onOpenScreen("profile");
+              }}
+            />
+            <ProfileMenuItem
+              icon={BellRing}
+              label="Notification preferences"
+              onClick={() => {
+                onOpenChange(false);
+                onOpenScreen("notifications");
+              }}
+            />
+            <ProfileMenuItem
+              icon={Sliders}
+              label="Personal settings"
+              onClick={() => {
+                onOpenChange(false);
+                onOpenScreen("personal");
+              }}
+            />
+            <ProfileMenuItem
+              icon={ShieldCheck}
+              label="Security & privacy"
+              onClick={() => {
+                onOpenChange(false);
+                onOpenScreen("security");
+              }}
+            />
           </div>
 
           <button className="w-full flex items-center gap-2 px-3 py-2.5 text-[13px] text-error font-medium hover:bg-surface">
@@ -86,9 +114,12 @@ export function ProfileMenu({ open, onOpenChange }: ProfileMenuProps) {
   );
 }
 
-function ProfileMenuItem({ icon: Icon, label }: ProfileMenuItemProps) {
+function ProfileMenuItem({ icon: Icon, label, onClick }: ProfileMenuItemProps) {
   return (
-    <button className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] text-text-1 hover:bg-surface">
+    <button
+      onClick={onClick}
+      className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] text-text-1 hover:bg-surface"
+    >
       <Icon className="h-4 w-4 text-text-3" />
       {label}
     </button>

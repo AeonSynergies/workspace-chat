@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ChevronDown,
   Check,
   Plus,
   Search,
   Bell,
+  BellOff,
+  SearchX,
   X,
   Settings as SettingsIcon,
   Clock,
@@ -12,6 +14,7 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 import { ProfileMenu } from "@/components/profile/ProfileMenu";
+import { EmptyState } from "@/components/ui/empty-state";
 import type {
   HeaderProps,
   NotificationsPanelProps,
@@ -20,6 +23,7 @@ import type {
   ResultRowProps,
   WorkspaceOption,
   NotificationItem,
+  SearchResult,
 } from "@/types";
 
 const WORKSPACES: WorkspaceOption[] = [
@@ -57,6 +61,7 @@ export function Header({
   onSearchOpen,
   profileOpen,
   setProfileOpen,
+  onOpenProfileScreen,
 }: HeaderProps) {
   return (
     <header className="flex h-12 shrink-0 items-center bg-navy text-navy-foreground px-3 gap-3">
@@ -132,7 +137,11 @@ export function Header({
           <Bell className="h-4 w-4" />
           <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-error ring-2 ring-navy" />
         </button>
-        <ProfileMenu open={profileOpen} onOpenChange={setProfileOpen} />
+        <ProfileMenu
+          open={profileOpen}
+          onOpenChange={setProfileOpen}
+          onOpenScreen={onOpenProfileScreen}
+        />
       </div>
     </header>
   );
@@ -186,6 +195,16 @@ export function NotificationsPanel({ onClose }: NotificationsPanelProps) {
       unread: false,
     },
   ];
+  // "sms" has no matching NotificationItem.type yet (see the type union in
+  // types/index.ts), so that filter tab is always empty — a real path to
+  // exercise the empty state below rather than dead code.
+  const filtered = items.filter((n) => {
+    if (filter === "all") return true;
+    if (filter === "mentions") return n.type === "mention";
+    if (filter === "replies") return n.type === "reply";
+    if (filter === "system") return n.type === "system";
+    return false;
+  });
   return (
     <aside className="absolute right-0 top-0 bottom-0 w-[380px] bg-card border-l shadow-xl z-40 flex flex-col">
       <div className="h-12 shrink-0 border-b px-4 flex items-center justify-between">
@@ -214,7 +233,18 @@ export function NotificationsPanel({ onClose }: NotificationsPanelProps) {
         ))}
       </div>
       <div className="flex-1 overflow-y-auto">
-        {items.map((n, i) => (
+        {filtered.length === 0 && (
+          <EmptyState
+            icon={BellOff}
+            title="No notifications"
+            description={
+              filter === "all"
+                ? "You're all caught up. New activity will show up here."
+                : `Nothing in "${filter}" right now.`
+            }
+          />
+        )}
+        {filtered.map((n, i) => (
           <button
             key={i}
             className="w-full px-4 py-3 border-b last:border-0 hover:bg-surface text-left flex items-start gap-3"
@@ -250,8 +280,71 @@ export function NotificationsPanel({ onClose }: NotificationsPanelProps) {
   );
 }
 
+const RECENT_SEARCHES = ["Sarah Johnson", "Interview prep", "Fleet maintenance"];
+
+const SEARCH_RESULTS: SearchResult[] = [
+  {
+    section: "messages",
+    avatar: "SJ",
+    color: "#7C3AED",
+    title: "Sarah Johnson · DM · Today 9:33 AM",
+    subtitle: '"Thank you! Is the interview panel or 1:1?"',
+  },
+  {
+    section: "messages",
+    avatar: "MT",
+    color: "#0F8A78",
+    title: "Mike Torres · Dispatch Team · Today 8:12 AM",
+    subtitle: '"Route 7 backed up near bridge…"',
+  },
+  {
+    section: "people",
+    avatar: "SJ",
+    color: "#7C3AED",
+    title: "Sarah Johnson",
+    subtitle: "Candidate · ATS · Online",
+  },
+  {
+    section: "people",
+    avatar: "CR",
+    color: "#D97706",
+    title: "Carlos Rivera",
+    subtitle: "External Contact",
+  },
+  {
+    section: "files",
+    icon: FileText,
+    title: "Interview_Prep.pdf",
+    subtitle: "245 KB · Sarah Johnson · Today",
+  },
+  {
+    section: "files",
+    icon: FileSpreadsheet,
+    title: "Q3_Report.xlsx",
+    subtitle: "88 KB · Alex Rivera · Mon",
+  },
+];
+
 export function SearchOverlay({ onClose }: SearchOverlayProps) {
   const [tab, setTab] = useState<"all" | "messages" | "people" | "files" | "channels">("all");
+  const [query, setQuery] = useState("");
+
+  const trimmed = query.trim().toLowerCase();
+  const matchingRecent = trimmed
+    ? RECENT_SEARCHES.filter((s) => s.toLowerCase().includes(trimmed))
+    : RECENT_SEARCHES;
+  const results = useMemo(() => {
+    return SEARCH_RESULTS.filter((r) => {
+      if (tab !== "all" && tab !== "channels" && r.section !== tab) return false;
+      if (!trimmed) return true;
+      return r.title.toLowerCase().includes(trimmed) || r.subtitle.toLowerCase().includes(trimmed);
+    });
+  }, [tab, trimmed]);
+  const byMessages = results.filter((r) => r.section === "messages");
+  const byPeople = results.filter((r) => r.section === "people");
+  const byFiles = results.filter((r) => r.section === "files");
+  const noResults = trimmed !== "" && results.length === 0 && matchingRecent.length === 0;
+
   return (
     <div
       className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-start justify-center pt-20"
@@ -265,6 +358,8 @@ export function SearchOverlay({ onClose }: SearchOverlayProps) {
           <Search className="h-4 w-4 text-text-3" />
           <input
             autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
             placeholder="Search messages, people, files…"
             className="flex-1 bg-transparent outline-none text-[14px] placeholder:text-text-3"
           />
@@ -287,56 +382,50 @@ export function SearchOverlay({ onClose }: SearchOverlayProps) {
           ))}
         </div>
         <div className="max-h-[60vh] overflow-y-auto">
-          <SearchSection label="Recent searches">
-            {["Sarah Johnson", "Interview prep", "Fleet maintenance"].map((s) => (
-              <button
-                key={s}
-                className="w-full flex items-center gap-2 px-4 py-2 hover:bg-surface text-left text-[13px]"
-              >
-                <Clock className="h-3.5 w-3.5 text-text-3" /> {s}
-              </button>
-            ))}
-          </SearchSection>
-          <SearchSection label="Messages">
-            <ResultRow
-              avatar="SJ"
-              color="#7C3AED"
-              title="Sarah Johnson · DM · Today 9:33 AM"
-              subtitle='"Thank you! Is the interview panel or 1:1?"'
+          {noResults ? (
+            <EmptyState
+              icon={SearchX}
+              title="No results"
+              description={`Nothing matches "${query.trim()}". Try a different name, message, or file.`}
             />
-            <ResultRow
-              avatar="MT"
-              color="#0F8A78"
-              title="Mike Torres · Dispatch Team · Today 8:12 AM"
-              subtitle='"Route 7 backed up near bridge…"'
-            />
-          </SearchSection>
-          <SearchSection label="People">
-            <ResultRow
-              avatar="SJ"
-              color="#7C3AED"
-              title="Sarah Johnson"
-              subtitle="Candidate · ATS · Online"
-            />
-            <ResultRow
-              avatar="CR"
-              color="#D97706"
-              title="Carlos Rivera"
-              subtitle="External Contact"
-            />
-          </SearchSection>
-          <SearchSection label="Files">
-            <ResultRow
-              icon={FileText}
-              title="Interview_Prep.pdf"
-              subtitle="245 KB · Sarah Johnson · Today"
-            />
-            <ResultRow
-              icon={FileSpreadsheet}
-              title="Q3_Report.xlsx"
-              subtitle="88 KB · Alex Rivera · Mon"
-            />
-          </SearchSection>
+          ) : (
+            <>
+              {matchingRecent.length > 0 && (
+                <SearchSection label="Recent searches">
+                  {matchingRecent.map((s) => (
+                    <button
+                      key={s}
+                      onClick={() => setQuery(s)}
+                      className="w-full flex items-center gap-2 px-4 py-2 hover:bg-surface text-left text-[13px]"
+                    >
+                      <Clock className="h-3.5 w-3.5 text-text-3" /> {s}
+                    </button>
+                  ))}
+                </SearchSection>
+              )}
+              {(tab === "all" || tab === "messages") && byMessages.length > 0 && (
+                <SearchSection label="Messages">
+                  {byMessages.map((r) => (
+                    <ResultRow key={r.title} {...r} />
+                  ))}
+                </SearchSection>
+              )}
+              {(tab === "all" || tab === "people") && byPeople.length > 0 && (
+                <SearchSection label="People">
+                  {byPeople.map((r) => (
+                    <ResultRow key={r.title} {...r} />
+                  ))}
+                </SearchSection>
+              )}
+              {(tab === "all" || tab === "files") && byFiles.length > 0 && (
+                <SearchSection label="Files">
+                  {byFiles.map((r) => (
+                    <ResultRow key={r.title} {...r} />
+                  ))}
+                </SearchSection>
+              )}
+            </>
+          )}
         </div>
       </div>
     </div>
