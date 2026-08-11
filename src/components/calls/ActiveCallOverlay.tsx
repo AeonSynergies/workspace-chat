@@ -1,9 +1,34 @@
+import { useEffect, useRef } from "react";
 import { Phone, Smartphone, Maximize2, Minimize2 } from "lucide-react";
 import { CallTimer } from "@/components/calls/CallTimer";
 import { CallControls } from "@/components/calls/CallControls";
 import type { ActiveCallOverlayProps } from "@/types";
 
-export function ActiveCallOverlay({ call, onUpdate, onEnd }: ActiveCallOverlayProps) {
+function VideoTile({
+  stream,
+  muted,
+  className,
+}: {
+  stream?: MediaStream;
+  muted?: boolean;
+  className?: string;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.srcObject = stream ?? null;
+  }, [stream]);
+  if (!stream) return null;
+  return <video ref={videoRef} autoPlay playsInline muted={muted} className={className} />;
+}
+
+export function ActiveCallOverlay({
+  call,
+  onUpdate,
+  onToggleMute,
+  onToggleCamera,
+  onToggleShare,
+  onEnd,
+}: ActiveCallOverlayProps) {
   const teal = call.kind === "phone";
   const accent = teal ? "#0F8A78" : "#1558D0";
   const labelTxt =
@@ -41,7 +66,15 @@ export function ActiveCallOverlay({ call, onUpdate, onEnd }: ActiveCallOverlayPr
             <Maximize2 className="h-3.5 w-3.5" />
           </button>
         </div>
-        <CallControls call={call} onUpdate={onUpdate} onEnd={onEnd} variant="minimized" />
+        <CallControls
+          call={call}
+          onUpdate={onUpdate}
+          onToggleMute={onToggleMute}
+          onToggleCamera={onToggleCamera}
+          onToggleShare={onToggleShare}
+          onEnd={onEnd}
+          variant="minimized"
+        />
       </div>
     );
   }
@@ -75,14 +108,26 @@ export function ActiveCallOverlay({ call, onUpdate, onEnd }: ActiveCallOverlayPr
           <div className="flex-1 p-6 flex flex-col items-center justify-center bg-surface min-h-[280px]">
             {call.kind === "inapp-video" ? (
               <div className="w-full aspect-video rounded-lg bg-text-1 relative overflow-hidden flex items-center justify-center">
-                <div
-                  className="grid h-24 w-24 place-items-center rounded-full text-white text-2xl font-semibold"
-                  style={{ backgroundColor: call.color }}
-                >
-                  {call.initials}
-                </div>
-                <div className="absolute bottom-3 right-3 w-28 aspect-video rounded-md bg-text-2 border-2 border-white/40 flex items-center justify-center text-white text-[10px]">
-                  Your cam
+                {call.remoteStream ? (
+                  <VideoTile stream={call.remoteStream} className="h-full w-full object-cover" />
+                ) : (
+                  <div
+                    className="grid h-24 w-24 place-items-center rounded-full text-white text-2xl font-semibold"
+                    style={{ backgroundColor: call.color }}
+                  >
+                    {call.initials}
+                  </div>
+                )}
+                <div className="absolute bottom-3 right-3 w-28 aspect-video rounded-md bg-text-2 border-2 border-white/40 overflow-hidden flex items-center justify-center text-white text-[10px]">
+                  {call.cameraOn && call.localStream ? (
+                    <VideoTile
+                      stream={call.localStream}
+                      muted
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    "Camera off"
+                  )}
                 </div>
                 <div className="absolute top-3 left-3 rounded-pill bg-black/40 text-white text-[10px] px-2 py-0.5">
                   {call.name}
@@ -109,6 +154,9 @@ export function ActiveCallOverlay({ call, onUpdate, onEnd }: ActiveCallOverlayPr
               </div>
             ) : (
               <>
+                {call.kind === "inapp-audio" && call.remoteStream && (
+                  <VideoTile stream={call.remoteStream} />
+                )}
                 <div
                   className="grid h-20 w-20 place-items-center rounded-full text-white text-xl font-semibold"
                   style={{ backgroundColor: call.color }}
@@ -143,7 +191,15 @@ export function ActiveCallOverlay({ call, onUpdate, onEnd }: ActiveCallOverlayPr
           )}
         </div>
 
-        <CallControls call={call} onUpdate={onUpdate} onEnd={onEnd} variant="full" />
+        <CallControls
+          call={call}
+          onUpdate={onUpdate}
+          onToggleMute={onToggleMute}
+          onToggleCamera={onToggleCamera}
+          onToggleShare={onToggleShare}
+          onEnd={onEnd}
+          variant="full"
+        />
       </div>
     </div>
   );

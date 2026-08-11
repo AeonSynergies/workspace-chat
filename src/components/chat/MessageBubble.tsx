@@ -1,7 +1,78 @@
-import { Check, CheckCheck, Hash, X } from "lucide-react";
+import { Check, CheckCheck, Hash, X, Smartphone, Phone, PhoneMissed } from "lucide-react";
 import type { MessageBubbleProps } from "@/types";
 
-export function MessageBubble({ msg, showAuthor, onRetry }: MessageBubbleProps) {
+function formatCallDuration(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  if (mins === 0) return `${secs} sec${secs === 1 ? "" : "s"}`;
+  return `${mins} min${mins === 1 ? "" : "s"} ${secs} sec${secs === 1 ? "" : "s"}`;
+}
+
+function CallRecordCard({ msg, onCallBack }: MessageBubbleProps) {
+  const isMissed = msg.callStatus === "MISSED";
+  const isPhone = msg.callKind === "PHONE";
+  const accent = isMissed ? "error" : isPhone ? "secondary" : "primary";
+  const Icon = isPhone || isMissed ? Phone : Smartphone;
+  const label = isMissed
+    ? `Missed ${isPhone ? "phone" : "in-app"} call`
+    : `${isPhone ? "Phone" : "In-App"} call${msg.callDuration ? ` · ${formatCallDuration(msg.callDuration)}` : ""}`;
+  const statusLine = isMissed ? msg.time : `Ended · ${msg.time}`;
+
+  return (
+    <div className="flex justify-center py-1">
+      <div
+        className={`w-full max-w-xs rounded-lg border-2 bg-card px-3.5 py-2.5 ${
+          accent === "error"
+            ? "border-error"
+            : accent === "secondary"
+              ? "border-secondary"
+              : "border-primary"
+        }`}
+      >
+        <div className="flex items-center gap-2">
+          <div
+            className={`grid h-7 w-7 place-items-center rounded-full shrink-0 ${
+              accent === "error"
+                ? "bg-error/10 text-error"
+                : accent === "secondary"
+                  ? "bg-secondary-soft text-secondary"
+                  : "bg-primary-soft text-primary"
+            }`}
+          >
+            {isMissed ? <PhoneMissed className="h-3.5 w-3.5" /> : <Icon className="h-3.5 w-3.5" />}
+          </div>
+          <div className="min-w-0">
+            <div className="text-[13px] font-medium text-text-1">{label}</div>
+            <div className="text-[11px] text-text-3">{statusLine}</div>
+          </div>
+        </div>
+        {(onCallBack || isMissed) && msg.callKind && (
+          <div className="mt-2 flex gap-2">
+            {onCallBack && (
+              <button
+                onClick={() => onCallBack(msg.callKind!)}
+                className="rounded-md bg-primary text-white text-[11px] font-medium px-2.5 py-1 hover:bg-primary/90"
+              >
+                Call back
+              </button>
+            )}
+            {isMissed && (
+              <button className="rounded-md border text-[11px] font-medium px-2.5 py-1 text-text-2 hover:bg-surface">
+                Send message
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function MessageBubble({ msg, showAuthor, onRetry, onCallBack }: MessageBubbleProps) {
+  if (msg.type === "call_record") {
+    return <CallRecordCard msg={msg} showAuthor={showAuthor} onCallBack={onCallBack} />;
+  }
+
   const isMe = msg.from === "me";
   const isSms = msg.channel === "sms";
   const bubbleClass = isMe

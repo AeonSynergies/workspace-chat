@@ -32,6 +32,9 @@ export type Conversation = {
 export type ConversationSection = { label: string; items: Conversation[] };
 export type ConversationsByTab = Record<TabKey, ConversationSection[]>;
 
+export type MsgCallKind = "INAPP_AUDIO" | "INAPP_VIDEO" | "PHONE";
+export type MsgCallStatus = "COMPLETED" | "MISSED" | "FAILED";
+
 export type Msg = {
   id: string;
   from: "me" | "them";
@@ -43,6 +46,14 @@ export type Msg = {
   reactions?: { emoji: string; count: number }[];
   replies?: { count: number; names: string };
   divider?: { channel: Channel; time: string };
+  // Present when this message is a call-record bubble rather than text -
+  // see MessageBubble's call_record rendering and messages/service.ts
+  // createCallRecord on the backend.
+  type?: "text" | "call_record";
+  callKind?: MsgCallKind;
+  callDuration?: number;
+  callStatus?: MsgCallStatus;
+  callStartedAt?: string;
 };
 
 export type Account = {
@@ -122,6 +133,12 @@ export type CallKind = "inapp-audio" | "inapp-video" | "phone";
 
 export type ActiveCall = {
   kind: CallKind;
+  // In-app (WebRTC) calls only - identifies the call to the backend's
+  // Socket.io signalling (call:accept/end/signal) and Redis session.
+  callId?: string;
+  // The other in-app participant's userId, for routing call:signal - a
+  // 1:1-call simplification (see useCall.ts for the group-call gap).
+  remoteUserId?: string;
   name: string;
   subtitle: string;
   initials: string;
@@ -133,12 +150,19 @@ export type ActiveCall = {
   sharing: boolean;
   notesOpen: boolean;
   startedAt: number;
+  localStream?: MediaStream;
+  remoteStream?: MediaStream;
   group?: { members: { name: string; initials: string; color: string; speaking?: boolean }[] };
 };
 
 export type IncomingCall = {
   kind: Exclude<CallKind, "inapp-video">;
   isVideo?: boolean;
+  // Present for in-app calls (socket-signalled); absent for a phone call
+  // arriving via the Twilio Voice SDK's own "incoming" event.
+  callId?: string;
+  fromUserId?: string;
+  conversationId?: string;
   name: string;
   subtitle: string;
   initials: string;
@@ -252,6 +276,7 @@ export type MessageThreadProps = {
   onLoadOlder: () => void;
   typingCount: number;
   onRetry: (messageId: string) => void;
+  onCallBack: (callKind: MsgCallKind) => void;
 };
 export type DotProps = { delay?: number };
 
@@ -260,6 +285,7 @@ export type MessageBubbleProps = {
   msg: Msg;
   showAuthor: boolean;
   onRetry?: (messageId: string) => void;
+  onCallBack?: (callKind: MsgCallKind) => void;
 };
 
 // chat/Composer
@@ -287,7 +313,8 @@ export type ConversationHeaderProps = {
   isExternal: boolean;
   callPopoverOpen: boolean;
   setCallPopoverOpen: (v: boolean | ((prev: boolean) => boolean)) => void;
-  onStartCall: (kind: CallKind, conv: Conversation) => void;
+  onStartInAppCall: (conv: Conversation, callType: "audio" | "video") => void;
+  onStartPhoneCall: (conv: Conversation) => void;
   onChannelChange: (c: Channel) => void;
   detailOpen: boolean;
   setDetailOpen: (v: boolean | ((prev: boolean) => boolean)) => void;
@@ -314,7 +341,12 @@ export type ContextPillProps = { label: string; value: string };
 export type NewConversationModalProps = { onClose: () => void };
 
 // people/PeopleScreen
-export type PeopleScreenProps = { tab: PeopleTab; setTab: (t: PeopleTab) => void };
+export type PeopleScreenProps = {
+  tab: PeopleTab;
+  setTab: (t: PeopleTab) => void;
+  onStartInAppCall: (conv: Conversation, callType: "audio" | "video") => void;
+  onStartPhoneCall: (conv: Conversation) => void;
+};
 
 // people/PeopleList
 export type PeopleListProps = {
@@ -325,12 +357,18 @@ export type PeopleListProps = {
 export type StatusTextProps = { status: PresenceStatus };
 
 // people/PersonDetail (formerly PersonDetailPanel)
-export type PersonDetailProps = { person: PersonRow; onClose: () => void };
+export type PersonDetailProps = {
+  person: PersonRow;
+  onClose: () => void;
+  onStartInAppCall: (conv: Conversation, callType: "audio" | "video") => void;
+  onStartPhoneCall: (conv: Conversation) => void;
+};
 export type FieldProps = { label: string; value: string };
 export type ActionBtnProps = {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
   primary?: boolean;
+  onClick?: () => void;
 };
 
 // people/AddPersonModal
@@ -357,7 +395,8 @@ export type FileIconProps = { kind: FileKind; large?: boolean };
 // calls/CallTypePopover
 export type CallTypePopoverProps = {
   conv: Conversation;
-  onPick: (k: CallKind) => void;
+  onInAppCall: (callType: "audio" | "video") => void;
+  onPhoneCall: () => void;
   onClose: () => void;
 };
 
@@ -366,6 +405,7 @@ export type IncomingCallOverlayProps = {
   call: IncomingCall;
   onAccept: () => void;
   onDecline: () => void;
+  onQuickReply: () => void;
 };
 
 // calls/CallTimer
@@ -375,6 +415,9 @@ export type CallTimerProps = { startedAt: number };
 export type ActiveCallOverlayProps = {
   call: ActiveCall;
   onUpdate: (patch: Partial<ActiveCall>) => void;
+  onToggleMute: () => void;
+  onToggleCamera: () => void;
+  onToggleShare: () => void;
   onEnd: () => void;
 };
 
@@ -382,6 +425,9 @@ export type ActiveCallOverlayProps = {
 export type CallControlsProps = {
   call: ActiveCall;
   onUpdate: (patch: Partial<ActiveCall>) => void;
+  onToggleMute: () => void;
+  onToggleCamera: () => void;
+  onToggleShare: () => void;
   onEnd: () => void;
   variant: "full" | "minimized";
 };

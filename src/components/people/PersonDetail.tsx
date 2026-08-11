@@ -1,11 +1,36 @@
-import { X, MoreVertical, MessageCircle, Phone, ChevronRight } from "lucide-react";
+import { useState } from "react";
+import { X, MoreVertical, MessageCircle, Phone, Video, ChevronRight } from "lucide-react";
 import { RoleBadge } from "@/components/ui/role-badge";
 import { Field } from "@/components/ui/field";
 import { ActionBtn } from "@/components/ui/action-button";
 import { ToggleRow } from "@/components/ui/toggle-row";
-import type { PersonDetailProps } from "@/types";
+import { CallTypePopover } from "@/components/calls/CallTypePopover";
+import type { PersonDetailProps, Conversation } from "@/types";
 
-export function PersonDetail({ person, onClose }: PersonDetailProps) {
+export function PersonDetail({
+  person,
+  onClose,
+  onStartInAppCall,
+  onStartPhoneCall,
+}: PersonDetailProps) {
+  const [callPopoverOpen, setCallPopoverOpen] = useState(false);
+
+  // CallTypePopover/useCall work in terms of Conversation, but the People
+  // screen only has a PersonRow - this adapts one to the other rather than
+  // threading a second call-target shape through the call stack.
+  const personConv: Conversation = {
+    id: person.id ?? person.name,
+    name: person.name,
+    preview: "",
+    time: "",
+    defaultChannel: "inapp",
+    type: "person",
+    initials: person.initials,
+    color: person.color,
+    subtitle: person.role ?? "",
+    phone: person.phone,
+  };
+
   return (
     <aside className="w-[320px] shrink-0 bg-card border-l flex flex-col min-h-0">
       <div className="flex items-center justify-between px-4 h-12 border-b">
@@ -44,7 +69,28 @@ export function PersonDetail({ person, onClose }: PersonDetailProps) {
       </div>
       <div className="p-4 border-b flex gap-2">
         <ActionBtn icon={MessageCircle} label="Message" primary />
-        <ActionBtn icon={Phone} label="Call" />
+        <div className="relative flex-1">
+          <ActionBtn icon={Phone} label="Call" onClick={() => setCallPopoverOpen((v) => !v)} />
+          {callPopoverOpen && (
+            <CallTypePopover
+              conv={personConv}
+              onInAppCall={(callType) => {
+                setCallPopoverOpen(false);
+                onStartInAppCall(personConv, callType);
+              }}
+              onPhoneCall={() => {
+                setCallPopoverOpen(false);
+                onStartPhoneCall(personConv);
+              }}
+              onClose={() => setCallPopoverOpen(false)}
+            />
+          )}
+        </div>
+        <ActionBtn
+          icon={Video}
+          label="Video"
+          onClick={() => onStartInAppCall(personConv, "video")}
+        />
         <ActionBtn icon={MoreVertical} label="More" />
       </div>
       <div className="p-4 border-b">

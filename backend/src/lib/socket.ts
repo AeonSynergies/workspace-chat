@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Server as HttpServer } from "node:http";
 import { Server as SocketIOServer, type Socket } from "socket.io";
 import { verifyAccessToken } from "../modules/auth/service.js";
@@ -6,9 +7,14 @@ import { prisma } from "./prisma.js";
 // helpers exported below. Safe because every cross-reference here resolves
 // to a hoisted `function` declaration, never a `const`, so it's already
 // bound by the time any of these modules' top-level code runs.
-import { createMessage, markConversationRead } from "../modules/messages/service.js";
+import {
+  createMessage,
+  markConversationRead,
+  createCallRecord,
+} from "../modules/messages/service.js";
 import * as presence from "../modules/members/presence.js";
-import { cancelNudge } from "./bullmq.js";
+import * as inAppCalls from "../modules/calls/inAppCalls.js";
+import { cancelNudge, scheduleCallTimeout, cancelCallTimeout } from "./bullmq.js";
 
 let io: SocketIOServer | undefined;
 
@@ -113,12 +119,132 @@ async function handleConnection(socket: Socket): Promise<void> {
     });
   });
 
+  socket.on(
+    "call:initiate",
+    (
+      data: { conversationId: string; callType: "audio" | "video"; targetUserIds: string[] },
+      callback?: (result: { callId: string }) => void,
+    ) => {
+      handleCallInitiate(userId, data)
+        .then((callId) => callback?.({ callId }))
+        .catch((err) => console.error("call:initiate failed:", err));
+    },
+  );
+
+  socket.on("call:accept", (data: { callId: string }) => {
+    handleCallAccept(userId, data.callId).catch((err) => {
+      console.error("call:accept failed:", err);
+    });
+  });
+
+  socket.on("call:decline", (data: { callId: string }) => {
+    handleCallDecline(userId, data.callId).catch((err) => {
+      console.error("call:decline failed:", err);
+    });
+  });
+
+  socket.on("call:end", (data: { callId: string }) => {
+    handleCallEnd(userId, data.callId).catch((err) => {
+      console.error("call:end failed:", err);
+    });
+  });
+
+  socket.on("call:signal", (data: { targetUserId: string; signal: unknown }) => {
+    socket
+      .to(userRoom(data.targetUserId))
+      .emit("call:signal", { fromUserId: userId, signal: data.signal });
+  });
+
   socket.on("disconnect", () => {
     if (!workspaceId) return;
     presence.markOffline(workspaceId, userId).catch((err) => {
       console.error("presence markOffline on disconnect failed:", err);
     });
   });
+}
+
+// --- In-app call (WebRTC) signalling ----------------------------------------
+
+async function handleCallInitiate(
+  initiatorId: string,
+  data: { conversationId: string; callType: "audio" | "video"; targetUserIds: string[] },
+): Promise<string> {
+  const callId = randomUUID();
+  const participants = [initiatorId, ...data.targetUserIds];
+
+  await inAppCalls.createCallSession(callId, {
+    conversationId: data.conversationId,
+    initiatorId,
+    participants,
+    callType: data.callType,
+    status: "ringing",
+    startedAt: new Date().toISOString(),
+  });
+
+  const initiator = await prisma.user.findUnique({ where: { id: initiatorId } });
+  const io = getSocketServer();
+  for (const targetUserId of data.targetUserIds) {
+    io.to(userRoom(targetUserId)).emit("call:incoming", {
+      callId,
+      callType: data.callType,
+      conversationId: data.conversationId,
+      fromUserId: initiatorId,
+      from: initiator
+        ? { name: initiator.name, initials: initiator.initials, color: initiator.color }
+        : { name: "Unknown", initials: "??", color: "#64748B" },
+    });
+  }
+
+  await scheduleCallTimeout(callId);
+  return callId;
+}
+
+async function handleCallAccept(userId: string, callId: string): Promise<void> {
+  const session = await inAppCalls.updateCallSession(callId, { status: "active" });
+  if (!session) return;
+  await cancelCallTimeout(callId);
+  getSocketServer().to(userRoom(session.initiatorId)).emit("call:accepted", { callId, by: userId });
+}
+
+async function handleCallDecline(userId: string, callId: string): Promise<void> {
+  const session = await inAppCalls.getCallSession(callId);
+  if (!session) return;
+
+  getSocketServer().to(userRoom(session.initiatorId)).emit("call:declined", { callId, by: userId });
+
+  // A group call can still be answered by someone else; only 1:1 calls end
+  // outright on a decline.
+  if (session.participants.length <= 2) {
+    await cancelCallTimeout(callId);
+    await inAppCalls.endCallSession(callId);
+  }
+}
+
+async function handleCallEnd(userId: string, callId: string): Promise<void> {
+  const session = await inAppCalls.getCallSession(callId);
+  if (!session) return;
+
+  await cancelCallTimeout(callId);
+  const io = getSocketServer();
+  for (const participantId of session.participants) {
+    if (participantId !== userId)
+      io.to(userRoom(participantId)).emit("call:ended", { callId, by: userId });
+  }
+
+  if (session.status === "active") {
+    const durationSeconds = Math.max(
+      0,
+      Math.round((Date.now() - new Date(session.startedAt).getTime()) / 1000),
+    );
+    await createCallRecord(session.conversationId, {
+      callKind: session.callType === "video" ? "INAPP_VIDEO" : "INAPP_AUDIO",
+      status: "COMPLETED",
+      duration: durationSeconds,
+      startedAt: new Date(session.startedAt),
+    });
+  }
+
+  await inAppCalls.endCallSession(callId);
 }
 
 export function getSocketServer(): SocketIOServer {

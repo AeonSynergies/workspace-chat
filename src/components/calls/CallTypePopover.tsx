@@ -2,10 +2,10 @@ import { useEffect } from "react";
 import { Smartphone, Phone } from "lucide-react";
 import type { CallTypePopoverProps } from "@/types";
 
-export function CallTypePopover({ conv, onPick, onClose }: CallTypePopoverProps) {
+export function CallTypePopover({ conv, onInAppCall, onPhoneCall, onClose }: CallTypePopoverProps) {
   const isGroup = conv.type === "group" || conv.type === "broadcast";
   const isExternal = !!conv.external;
-  const hasPhone = true; // mock
+  const hasPhone = !!conv.phone;
   useEffect(() => {
     const h = (e: MouseEvent) => {
       if (!(e.target as HTMLElement).closest("[data-call-pop]")) onClose();
@@ -27,7 +27,7 @@ export function CallTypePopover({ conv, onPick, onClose }: CallTypePopoverProps)
       </div>
       <button
         disabled={isExternal}
-        onClick={() => !isExternal && onPick("inapp-audio")}
+        onClick={() => !isExternal && onInAppCall("audio")}
         className="w-full flex items-start gap-3 px-3 py-2.5 text-left hover:bg-primary-soft disabled:opacity-50 disabled:cursor-not-allowed"
       >
         <div className="grid h-8 w-8 place-items-center rounded-md bg-primary-soft text-primary shrink-0">
@@ -47,7 +47,7 @@ export function CallTypePopover({ conv, onPick, onClose }: CallTypePopoverProps)
       {!isGroup && (
         <button
           disabled={!hasPhone}
-          onClick={() => hasPhone && onPick("phone")}
+          onClick={() => hasPhone && onPhoneCall()}
           className="w-full flex items-start gap-3 px-3 py-2.5 text-left hover:bg-secondary-soft border-t disabled:opacity-50"
         >
           <div className="grid h-8 w-8 place-items-center rounded-md bg-secondary-soft text-secondary shrink-0">
@@ -56,7 +56,7 @@ export function CallTypePopover({ conv, onPick, onClose }: CallTypePopoverProps)
           <div className="min-w-0">
             <div className="text-[13px] font-medium text-text-1">Phone call</div>
             <div className="text-[11px] text-text-3">
-              {hasPhone ? "+1 555 891 2345 · Uses phone network" : "No number on file"}
+              {hasPhone ? `${conv.phone} · Uses phone network` : "No number on file"}
             </div>
           </div>
         </button>

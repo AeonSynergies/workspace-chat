@@ -81,11 +81,16 @@ function WorkspaceApp() {
     activeCall,
     incomingCall,
     setIncomingCall,
-    startCall,
-    acceptIncoming,
-    declineIncoming,
+    startInAppCall,
+    startPhoneCall,
+    acceptCall,
+    declineCall,
     endCall,
     updateActiveCall,
+    toggleMute,
+    toggleCamera,
+    startScreenShare,
+    stopScreenShare,
   } = useCall();
 
   // ⌘K
@@ -158,7 +163,14 @@ function WorkspaceApp() {
         />
 
         {/* Full-screen routes */}
-        {railMode === "people" && <PeopleScreen tab={peopleTab} setTab={setPeopleTab} />}
+        {railMode === "people" && (
+          <PeopleScreen
+            tab={peopleTab}
+            setTab={setPeopleTab}
+            onStartInAppCall={startInAppCall}
+            onStartPhoneCall={startPhoneCall}
+          />
+        )}
         {railMode === "files" && <FilesScreen tab={filesTab} setTab={setFilesTab} />}
         {railMode === "settings" && <SettingsScreen />}
 
@@ -197,7 +209,8 @@ function WorkspaceApp() {
                 isExternal={isExternal}
                 callPopoverOpen={callPopoverOpen}
                 setCallPopoverOpen={setCallPopoverOpen}
-                onStartCall={startCall}
+                onStartInAppCall={startInAppCall}
+                onStartPhoneCall={startPhoneCall}
                 onChannelChange={(c) => {
                   setConvChannel(c);
                   setComposerChannel(c);
@@ -215,6 +228,10 @@ function WorkspaceApp() {
                 onLoadOlder={loadOlderMessages}
                 typingCount={typingUserIds.length}
                 onRetry={retrySMS}
+                onCallBack={(callKind) => {
+                  if (callKind === "PHONE") startPhoneCall(activeConv);
+                  else startInAppCall(activeConv, callKind === "INAPP_VIDEO" ? "video" : "audio");
+                }}
               />
 
               <Composer
@@ -277,13 +294,24 @@ function WorkspaceApp() {
       {incomingCall && (
         <IncomingCallOverlay
           call={incomingCall}
-          onDecline={declineIncoming}
-          onAccept={acceptIncoming}
+          onDecline={() => declineCall(incomingCall.callId ?? "")}
+          onAccept={() => acceptCall(incomingCall.callId ?? "")}
+          onQuickReply={() => {
+            declineCall(incomingCall.callId ?? "");
+            setDraft("Can't talk now, I'll call back");
+          }}
         />
       )}
 
       {activeCall && (
-        <ActiveCallOverlay call={activeCall} onUpdate={updateActiveCall} onEnd={endCall} />
+        <ActiveCallOverlay
+          call={activeCall}
+          onUpdate={updateActiveCall}
+          onToggleMute={toggleMute}
+          onToggleCamera={toggleCamera}
+          onToggleShare={() => (activeCall.sharing ? stopScreenShare() : startScreenShare())}
+          onEnd={endCall}
+        />
       )}
     </div>
   );
