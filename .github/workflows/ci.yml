@@ -42,6 +42,35 @@ jobs:
         run: pnpm typecheck
         working-directory: backend
 
+      # packages/sdk and packages/sdk-react are standalone projects (own
+      # package.json, own install step) rather than pnpm workspace members -
+      # see CLAUDE.md's "never add a pnpm-workspace.yaml in a subdirectory"
+      # gotcha, which is why this mirrors the backend install/typecheck/build
+      # steps above rather than folding into the root install.
+      - name: Install SDK dependencies
+        run: pnpm install
+        working-directory: packages/sdk
+
+      - name: SDK type check
+        run: pnpm typecheck
+        working-directory: packages/sdk
+
+      - name: SDK build
+        run: pnpm build
+        working-directory: packages/sdk
+
+      - name: Install SDK React dependencies
+        run: pnpm install
+        working-directory: packages/sdk-react
+
+      - name: SDK React type check
+        run: pnpm typecheck
+        working-directory: packages/sdk-react
+
+      - name: SDK React build
+        run: pnpm build
+        working-directory: packages/sdk-react
+
       # The frontend's src/lib/api.ts type-imports backend/src/trpc/router.ts
       # for end-to-end tRPC types, so the frontend type check transitively
       # needs the backend's dependencies and generated Prisma client above.

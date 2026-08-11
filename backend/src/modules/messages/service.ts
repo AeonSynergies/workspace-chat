@@ -3,6 +3,7 @@ import type { Channel, MessageStatus, CallKind, CallRecordStatus } from "@prisma
 import { getSocketServer, conversationRoom, userRoom, isUserConnected } from "../../lib/socket.js";
 import { touchLastActive } from "../members/presence.js";
 import { scheduleNudge } from "../../lib/bullmq.js";
+import { deliverWebhook } from "../integrations/webhooks.js";
 
 const MESSAGE_INCLUDE = { author: true, attachments: true, reactions: true } as const;
 
@@ -28,6 +29,13 @@ export async function createMessage(input: CreateMessageInput) {
   getSocketServer().to(conversationRoom(input.conversationId)).emit("message:new", message);
   await emitConversationUpdate(input.conversationId, message);
   await scheduleNudgesForRecipients(input.conversationId, input.authorId, message.text);
+
+  const conversation = await prisma.conversation.findUnique({
+    where: { id: input.conversationId },
+    select: { workspaceId: true },
+  });
+  if (conversation) await deliverWebhook(conversation.workspaceId, "message.created", message);
+
   return message;
 }
 

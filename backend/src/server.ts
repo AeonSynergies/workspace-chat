@@ -10,6 +10,7 @@ import { authRouter } from "./modules/auth/router.js";
 import { attachmentsRouter } from "./modules/messages/attachments.js";
 import { avatarRouter } from "./modules/members/avatar.js";
 import { logoRouter } from "./modules/workspace/logo.js";
+import { sdkRouter } from "./modules/integrations/sdk-router.js";
 import { smsWebhookRouter } from "./modules/sms/webhook.js";
 import { voiceWebhookRouter } from "./modules/calls/webhook.js";
 import { initSocketServer } from "./lib/socket.js";
@@ -19,6 +20,7 @@ import "./modules/sms/nudgeWorker.js";
 import "./modules/sms/broadcastWorker.js";
 import "./modules/contacts/inviteExpiryWorker.js";
 import "./modules/calls/callTimeoutWorker.js";
+import "./modules/integrations/webhookWorker.js";
 
 const corsOrigins = (process.env.CORS_ORIGINS ?? "http://localhost:3000").split(",");
 
@@ -46,6 +48,7 @@ app.use("/auth", authRouter);
 app.use("/messages", attachmentsRouter);
 app.use("/members", avatarRouter);
 app.use("/workspace", logoRouter);
+app.use("/api/sdk", sdkRouter);
 
 app.use(
   "/trpc",

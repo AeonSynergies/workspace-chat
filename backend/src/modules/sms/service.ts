@@ -7,6 +7,7 @@ import * as presence from "../members/presence.js";
 import * as contactsService from "../contacts/service.js";
 import { logAudit } from "../audit/service.js";
 import { smsBroadcastQueue } from "../../lib/bullmq.js";
+import { deliverWebhook } from "../integrations/webhooks.js";
 
 const MESSAGE_INCLUDE = { author: true, attachments: true, reactions: true } as const;
 
@@ -34,6 +35,19 @@ export async function sendMessage(
     if (mediaUrl) await sendMMS(to, body, mediaUrl, callback);
     else await sendSMS(to, body, callback);
     await setMessageDeliveryStatus(messageId, "SENT");
+
+    const conversation = await prisma.conversation.findUnique({
+      where: { id: conversationId },
+      select: { workspaceId: true },
+    });
+    if (conversation) {
+      await deliverWebhook(conversation.workspaceId, "sms.sent", {
+        conversationId,
+        messageId,
+        to,
+        body,
+      });
+    }
   } catch (err) {
     await setMessageDeliveryStatus(messageId, "FAILED");
     throw err;
@@ -187,6 +201,7 @@ export async function handleInbound(
   });
 
   getSocketServer().to(conversationRoom(conversation.id)).emit("message:new", message);
+  await deliverWebhook(workspaceId, "sms.received", message);
 }
 
 // --- Nudges --------------------------------------------------------------
