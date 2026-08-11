@@ -8,6 +8,8 @@ import { appRouter } from "./trpc/router.js";
 import { createContext } from "./trpc/context.js";
 import { authRouter } from "./modules/auth/router.js";
 import { attachmentsRouter } from "./modules/messages/attachments.js";
+import { avatarRouter } from "./modules/members/avatar.js";
+import { logoRouter } from "./modules/workspace/logo.js";
 import { smsWebhookRouter } from "./modules/sms/webhook.js";
 import { voiceWebhookRouter } from "./modules/calls/webhook.js";
 import { initSocketServer } from "./lib/socket.js";
@@ -42,6 +44,8 @@ app.get("/health", (_req, res) => {
 
 app.use("/auth", authRouter);
 app.use("/messages", attachmentsRouter);
+app.use("/members", avatarRouter);
+app.use("/workspace", logoRouter);
 
 app.use(
   "/trpc",

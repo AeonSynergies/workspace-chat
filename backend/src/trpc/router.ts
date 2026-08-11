@@ -1,4 +1,5 @@
 import { router } from "./trpc.js";
+import { authTrpcRouter } from "../modules/auth/trpc-router.js";
 import { workspaceRouter } from "../modules/workspace/router.js";
 import { membersRouter } from "../modules/members/router.js";
 import { contactsRouter } from "../modules/contacts/router.js";
@@ -11,6 +12,7 @@ import { auditRouter } from "../modules/audit/router.js";
 import { callsRouter } from "../modules/calls/router.js";
 
 export const appRouter = router({
+  auth: authTrpcRouter,
   workspace: workspaceRouter,
   members: membersRouter,
   contacts: contactsRouter,

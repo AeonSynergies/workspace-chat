@@ -81,17 +81,31 @@ enum CallLifecycleStatus {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  name         String
-  passwordHash String
-  initials     String
-  color        String
+  id                String   @id @default(cuid())
+  email             String   @unique
+  name              String
+  passwordHash      String
+  initials          String
+  color             String
   // Nullable: only needed to send SMS nudges after inactivity (see
   // modules/sms/service.ts sendNudge) - most users may never set one.
-  phone        String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  phone             String?
+  bio               String?
+  avatarUrl         String?
+  timezone          String?  @default("UTC")
+  language          String?  @default("en")
+  // Free-form per-user blobs (theme/density/font-size, message behavior,
+  // sounds; notification toggles/email-frequency/inactivity threshold;
+  // privacy selects) - same Json? pattern as Integration.config/AuditLog.metadata
+  // rather than a fixed column per toggle, since these are UI-owned settings
+  // with no relational shape.
+  settings          Json?
+  notificationPrefs Json?
+  privacy           Json?
+  twoFactorSecret   String?
+  twoFactorEnabled  Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   memberships         WorkspaceMember[]
   conversationMembers ConversationMember[]
@@ -101,13 +115,18 @@ model User {
 }
 
 model Workspace {
-  id        String   @id @default(cuid())
-  name      String
-  slug      String   @unique
-  color     String
-  initials  String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                    String    @id @default(cuid())
+  name                  String
+  slug                  String    @unique
+  color                 String
+  initials              String
+  logoUrl               String?
+  // Set once the onboarding wizard's final step completes - null means the
+  // wizard should still be shown for this workspace.
+  onboardingCompletedAt DateTime?
+  callSettings          Json?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
   members       WorkspaceMember[]
   contacts      Contact[]
@@ -182,6 +201,7 @@ model ConversationMember {
   userId         String
   unreadCount    Int       @default(0)
   lastReadAt     DateTime?
+  muted          Boolean   @default(false)
   joinedAt       DateTime  @default(now())
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
@@ -192,14 +212,14 @@ model ConversationMember {
 }
 
 model Message {
-  id             String        @id @default(cuid())
+  id             String            @id @default(cuid())
   conversationId String
   authorId       String?
   channel        Channel
   text           String
-  status         MessageStatus @default(SENT)
+  status         MessageStatus     @default(SENT)
   replyToId      String?
-  type           MessageType   @default(TEXT)
+  type           MessageType       @default(TEXT)
   // Only set when type is CALL_RECORD - the call-summary bubble fields from
   // modules/messages/service.ts createCallRecord. Kept on Message rather
   // than a separate join to Call, since a call bubble can represent either
@@ -208,12 +228,12 @@ model Message {
   callDuration   Int?
   callStatus     CallRecordStatus?
   callStartedAt  DateTime?
-  createdAt      DateTime      @default(now())
+  createdAt      DateTime          @default(now())
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  author       User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
-  replyTo      Message?      @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
-  replies      Message[]     @relation("MessageReplies")
+  author       User?        @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  replyTo      Message?     @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies      Message[]    @relation("MessageReplies")
   attachments  Attachment[]
   reactions    Reaction[]
 

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "../../lib/prisma.js";
-import type { CallLifecycleStatus } from "@prisma/client";
+import type { CallLifecycleStatus, Prisma } from "@prisma/client";
 import { initVoice, generateInboundTwiML } from "./twilio-voice.js";
 import { getSocketServer, conversationRoom, userRoom } from "../../lib/socket.js";
 import { createCallRecord } from "../messages/service.js";
@@ -239,4 +239,27 @@ export async function initiateGroupCall(
   }
 
   return conferenceName;
+}
+
+// Admin-only config (in-app/phone/recording/group-call toggles) for the
+// workspace's Call Settings screen - same Json? blob pattern as
+// Integration.config/AuditLog.metadata rather than one column per toggle.
+export async function getCallSettings(workspaceId: string) {
+  const workspace = await prisma.workspace.findUniqueOrThrow({
+    where: { id: workspaceId },
+    select: { callSettings: true },
+  });
+  return workspace.callSettings ?? {};
+}
+
+export async function updateCallSettings(
+  workspaceId: string,
+  callSettings: Prisma.InputJsonValue,
+) {
+  const workspace = await prisma.workspace.update({
+    where: { id: workspaceId },
+    data: { callSettings },
+    select: { callSettings: true },
+  });
+  return workspace.callSettings;
 }
