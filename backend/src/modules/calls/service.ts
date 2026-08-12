@@ -6,6 +6,7 @@ import { getSocketServer, conversationRoom, userRoom } from "../../lib/socket.js
 import { createCallRecord } from "../messages/service.js";
 import { createNotification } from "../notifications/service.js";
 import { uploadFile } from "../../lib/storage.js";
+import { logger } from "../../lib/logger.js";
 
 function statusCallbackUrl(): string | undefined {
   const base = process.env.BACKEND_URL;
@@ -55,6 +56,8 @@ export async function initiatePhoneCall(
     data: { callSid: created.sid, status: "RINGING" },
   });
 
+  logger.info("Phone call initiated", { callId: call.id, conversationId, direction: "OUTBOUND" });
+
   getSocketServer()
     .to(conversationRoom(conversationId))
     .emit("call:updated", { callId: call.id, status: "RINGING" });
@@ -101,6 +104,10 @@ export async function handleCallStatus(
     where: { id: call.id },
     data: { status, duration: duration ?? call.duration },
   });
+
+  if (status === "COMPLETED" || status === "MISSED" || status === "FAILED") {
+    logger.info("Phone call ended", { callId: call.id, status, duration: updated.duration });
+  }
 
   if (!call.conversationId) return;
 
@@ -154,7 +161,7 @@ export async function saveRecording(callSid: string, recordingUrl: string): Prom
     headers: { authorization: `Basic ${Buffer.from(`${sid}:${token}`).toString("base64")}` },
   });
   if (!res.ok) {
-    console.error(`Failed to download call recording (${res.status})`);
+    logger.error("Failed to download call recording", new Error(`HTTP ${res.status}`));
     return;
   }
 
@@ -185,6 +192,8 @@ export async function handleInboundVoiceCall(
     const user = await prisma.user.findFirst({ where: { phone: from } });
     callerName = user?.name;
   }
+
+  logger.info("Phone call initiated", { callSid, conversationId, direction: "INBOUND" });
 
   await prisma.call.create({
     data: {

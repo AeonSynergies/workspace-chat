@@ -1,6 +1,12 @@
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure } from "../../trpc/trpc.js";
+import { prisma } from "../../lib/prisma.js";
+import { checkRateLimit } from "../../lib/rateLimit.js";
 import * as smsService from "./service.js";
+
+const SMS_SEND_RATE_LIMIT = 60;
+const SMS_SEND_RATE_WINDOW_MS = 60_000;
 
 export const smsRouter = router({
   send: protectedProcedure
@@ -12,6 +18,27 @@ export const smsRouter = router({
         mediaUrl: z.string().optional(),
       }),
     )
+    // Rate-limited per workspace (not per user/IP - see lib/rateLimit.ts),
+    // matching Twilio's own throughput guidance for a single number rather
+    // than an arbitrary per-caller limit.
+    .use(async ({ input, next }) => {
+      const conversation = await prisma.conversation.findUniqueOrThrow({
+        where: { id: input.conversationId },
+        select: { workspaceId: true },
+      });
+      const allowed = checkRateLimit(
+        `sms-send:${conversation.workspaceId}`,
+        SMS_SEND_RATE_LIMIT,
+        SMS_SEND_RATE_WINDOW_MS,
+      );
+      if (!allowed) {
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: "SMS send rate limit exceeded for this workspace - try again in a minute.",
+        });
+      }
+      return next();
+    })
     .mutation(({ input }) =>
       smsService.sendMessageForConversation(
         input.conversationId,

@@ -11,6 +11,31 @@ jobs:
     name: ci
     runs-on: ubuntu-latest
 
+    # Backend tests (below) exercise real Prisma/Redis behavior against these
+    # rather than mocking the database - service containers are reachable
+    # from the runner at localhost on their mapped ports.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: workspace_chat_test
+          POSTGRES_USER: workspace
+          POSTGRES_PASSWORD: workspace
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U workspace -d workspace_chat_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -79,6 +104,16 @@ jobs:
 
       - name: Lint
         run: pnpm lint
+
+      - name: Backend tests
+        run: pnpm test
+        working-directory: backend
+        env:
+          DATABASE_URL: "postgresql://workspace:workspace@localhost:5432/workspace_chat_test"
+          REDIS_URL: "redis://localhost:6379"
+
+      - name: Frontend tests
+        run: pnpm test
 
       - name: Build
         run: pnpm build

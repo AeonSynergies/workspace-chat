@@ -4,6 +4,6 @@ import { sendWebhookRequest } from "./webhooks.js";
 export const webhookDeliveryWorker = createWorker<WebhookDeliveryJobData>(
   "webhook-delivery",
   async (job) => {
-    await sendWebhookRequest(job.data);
+    await sendWebhookRequest(job.data, job.attemptsMade + 1);
   },
 );

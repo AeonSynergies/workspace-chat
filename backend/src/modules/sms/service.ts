@@ -8,6 +8,7 @@ import * as contactsService from "../contacts/service.js";
 import { logAudit } from "../audit/service.js";
 import { smsBroadcastQueue } from "../../lib/bullmq.js";
 import { deliverWebhook } from "../integrations/webhooks.js";
+import { logger } from "../../lib/logger.js";
 
 const MESSAGE_INCLUDE = { author: true, attachments: true, reactions: true } as const;
 
@@ -35,6 +36,8 @@ export async function sendMessage(
     if (mediaUrl) await sendMMS(to, body, mediaUrl, callback);
     else await sendSMS(to, body, callback);
     await setMessageDeliveryStatus(messageId, "SENT");
+    // Never log message body/content - just enough to see send volume/failures.
+    logger.info("SMS sent", { conversationId, messageId, hasMedia: !!mediaUrl });
 
     const conversation = await prisma.conversation.findUnique({
       where: { id: conversationId },
@@ -50,6 +53,7 @@ export async function sendMessage(
     }
   } catch (err) {
     await setMessageDeliveryStatus(messageId, "FAILED");
+    logger.error("SMS send failed", err);
     throw err;
   }
 }
@@ -127,13 +131,13 @@ export async function downloadMMSMedia(
 
   const mimeType = res.headers.get("content-type") ?? "application/octet-stream";
   if (!SUPPORTED_MMS_TYPES.has(mimeType)) {
-    console.warn(`Skipping unsupported MMS media type: ${mimeType}`);
+    logger.warn("Skipping unsupported MMS media type", { mimeType });
     return null;
   }
 
   const buffer = Buffer.from(await res.arrayBuffer());
   if (buffer.byteLength > MAX_MMS_BYTES) {
-    console.warn(`Skipping MMS media over the 5MB limit (${buffer.byteLength} bytes)`);
+    logger.warn("Skipping MMS media over the 5MB limit", { byteLength: buffer.byteLength });
     return null;
   }
 
@@ -173,7 +177,7 @@ export async function handleInbound(
       ? await Promise.all(
           mediaUrls.map((url) =>
             downloadMMSMedia(url, sid, token).catch((err) => {
-              console.error("MMS download failed:", err);
+              logger.error("MMS download failed", err);
               return null;
             }),
           ),
@@ -198,6 +202,13 @@ export async function handleInbound(
       },
     },
     include: MESSAGE_INCLUDE,
+  });
+
+  // Never log message body/content - just enough to see receive volume.
+  logger.info("SMS received", {
+    conversationId: conversation.id,
+    messageId: message.id,
+    mediaCount: mediaUrls.length,
   });
 
   getSocketServer().to(conversationRoom(conversation.id)).emit("message:new", message);

@@ -1,6 +1,7 @@
 import { Redis } from "ioredis";
 import { redis } from "../../lib/redis.js";
 import { getSocketServer, workspaceRoom } from "../../lib/socket.js";
+import { logger } from "../../lib/logger.js";
 
 const PRESENCE_TTL_SECONDS = 35;
 
@@ -104,10 +105,10 @@ export async function subscribeToPresenceExpiry(): Promise<void> {
     // just not via TTL expiry.
     await redis.config("SET", "notify-keyspace-events", "Ex");
   } catch (err) {
-    console.warn(
-      "Could not enable Redis keyspace notifications (CONFIG SET notify-keyspace-events); " +
-        "presence will only update via explicit heartbeats/disconnects, not TTL expiry:",
-      err instanceof Error ? err.message : err,
+    logger.warn(
+      "Could not enable Redis keyspace notifications (CONFIG SET notify-keyspace-events) - " +
+        "presence will only update via explicit heartbeats/disconnects, not TTL expiry",
+      { error: err instanceof Error ? err.message : String(err) },
     );
   }
 

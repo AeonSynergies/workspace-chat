@@ -21,8 +21,10 @@ export async function sendSMS(
   body: string,
   statusCallback?: string,
 ): Promise<{ sid: string }> {
+  const formattedTo = formatPhoneNumber(to);
+  assertE164(formattedTo);
   const message = await initTwilio().messages.create({
-    to: formatPhoneNumber(to),
+    to: formattedTo,
     from: fromNumber(),
     body,
     ...(statusCallback ? { statusCallback } : {}),
@@ -36,8 +38,10 @@ export async function sendMMS(
   mediaUrl: string,
   statusCallback?: string,
 ): Promise<{ sid: string }> {
+  const formattedTo = formatPhoneNumber(to);
+  assertE164(formattedTo);
   const message = await initTwilio().messages.create({
-    to: formatPhoneNumber(to),
+    to: formattedTo,
     from: fromNumber(),
     body,
     mediaUrl: [mediaUrl],
@@ -66,4 +70,20 @@ export function formatPhoneNumber(phone: string): string {
   const digits = trimmed.replace(/[^\d+]/g, "");
   if (digits.startsWith("+")) return digits;
   return digits.length === 10 ? `+1${digits}` : `+${digits}`;
+}
+
+const E164_PATTERN = /^\+[1-9]\d{1,14}$/;
+
+export function isE164(phone: string): boolean {
+  return E164_PATTERN.test(phone);
+}
+
+// Guards every outbound Twilio call (sendSMS/sendMMS above) against a
+// malformed number reaching the API - formatPhoneNumber best-effort
+// normalises common input shapes, but garbage in (letters, too few/many
+// digits) comes out as garbage that still isn't a valid E.164 number.
+function assertE164(phone: string): void {
+  if (!isE164(phone)) {
+    throw new Error(`Invalid phone number, expected E.164 format: ${phone}`);
+  }
 }

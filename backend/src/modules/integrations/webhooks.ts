@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { prisma } from "../../lib/prisma.js";
 import { webhookQueue, type WebhookDeliveryJobData } from "../../lib/bullmq.js";
+import { logger } from "../../lib/logger.js";
 
 // Per-integration webhook config lives in Integration.config (Json?) rather
 // than dedicated columns - same flexible-blob pattern as every other Json?
@@ -55,7 +56,10 @@ export async function deliverWebhook(
 // rather than a webhook consumer (contrast modules/sms/webhook.ts, which
 // verifies Twilio's signature on inbound requests). Throws on a non-2xx
 // response so BullMQ's attempts/backoff options actually retry it.
-export async function sendWebhookRequest(job: WebhookDeliveryJobData): Promise<void> {
+export async function sendWebhookRequest(
+  job: WebhookDeliveryJobData,
+  attempt: number,
+): Promise<void> {
   const body = JSON.stringify({
     event: job.event,
     payload: job.payload,
@@ -71,6 +75,13 @@ export async function sendWebhookRequest(job: WebhookDeliveryJobData): Promise<v
       "x-workspace-event": job.event,
     },
     body,
+  });
+
+  logger.info("Webhook delivery attempt", {
+    url: job.url,
+    event: job.event,
+    status: res.status,
+    attempt,
   });
 
   if (!res.ok) {

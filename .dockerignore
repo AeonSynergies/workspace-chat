@@ -1,0 +1,12 @@
+node_modules
+dist
+dist-ssr
+.output
+.vinxi
+.nitro
+.git
+.env
+.env.*
+!.env.example
+backend/node_modules
+packages/*/node_modules

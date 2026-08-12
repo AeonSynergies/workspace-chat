@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { generateSecret, generateURI, verify as verifyOTP } from "otplib";
 import { prisma } from "../../lib/prisma.js";
 import { redis } from "../../lib/redis.js";
+import { logger } from "../../lib/logger.js";
 
 const ACCESS_SECRET = process.env.JWT_ACCESS_SECRET ?? "dev-access-secret";
 const REFRESH_SECRET = process.env.JWT_REFRESH_SECRET ?? "dev-refresh-secret";
@@ -93,12 +94,20 @@ export async function login(
   userAgent?: string | null,
 ): Promise<AuthResult> {
   const user = await prisma.user.findUnique({ where: { email } });
-  if (!user) throw new Error("Invalid email or password");
+  if (!user) {
+    logger.warn("Login failed - unknown email", { email });
+    throw new Error("Invalid email or password");
+  }
   const valid = await bcrypt.compare(password, user.passwordHash);
-  if (!valid) throw new Error("Invalid email or password");
+  if (!valid) {
+    logger.warn("Login failed - wrong password", { userId: user.id });
+    throw new Error("Invalid email or password");
+  }
 
   const { sessionId, refreshToken } = await issueSession(user.id, deviceLabel, userAgent);
   const accessToken = signAccessToken({ sub: user.id, email: user.email, sid: sessionId });
+
+  logger.info("Login succeeded", { userId: user.id });
 
   return {
     accessToken,
@@ -134,11 +143,13 @@ export async function refresh(
   try {
     decoded = jwt.verify(refreshToken, REFRESH_SECRET) as { sid: string };
   } catch {
+    logger.warn("Refresh failed - invalid or expired token");
     throw new Error("Invalid refresh token");
   }
 
   const session = await readSession(decoded.sid);
   if (!session) {
+    logger.warn("Refresh failed - session no longer valid", { sessionId: decoded.sid });
     throw new Error("Refresh token is no longer valid");
   }
 
@@ -154,6 +165,8 @@ export async function refresh(
   );
   const accessToken = signAccessToken({ sub: user.id, email: user.email, sid: sessionId });
 
+  logger.info("Refresh succeeded", { userId: user.id });
+
   return { accessToken, refreshToken: newRefreshToken };
 }
 
@@ -167,6 +180,7 @@ export async function logout(refreshToken: string): Promise<void> {
   const session = await readSession(decoded.sid);
   if (!session) return;
   await revokeSession(decoded.sid, session.userId);
+  logger.info("Logout succeeded", { userId: session.userId });
 }
 
 // Lists this user's other active sessions/accounts — backs a "signed in as"

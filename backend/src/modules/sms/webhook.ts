@@ -18,6 +18,28 @@ function isValidTwilioRequest(req: Request): boolean {
   return validateWebhook(signature, fullUrl(req), req.body as Record<string, string>);
 }
 
+/**
+ * @openapi
+ * /webhooks/twilio/inbound:
+ *   post:
+ *     summary: Twilio SMS/MMS inbound message webhook
+ *     description: Requires a valid `X-Twilio-Signature` header (see modules/sms/twilio.ts validateWebhook).
+ *     tags: [Webhooks]
+ *     requestBody:
+ *       content:
+ *         application/x-www-form-urlencoded:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               From: { type: string }
+ *               Body: { type: string }
+ *               NumMedia: { type: string }
+ *     responses:
+ *       200:
+ *         description: Empty TwiML acknowledging receipt (no auto-reply).
+ *       403:
+ *         description: Missing or invalid Twilio signature.
+ */
 smsWebhookRouter.post("/inbound", async (req, res) => {
   if (!isValidTwilioRequest(req)) {
     res.status(403).send("Invalid Twilio signature");
@@ -48,6 +70,31 @@ smsWebhookRouter.post("/inbound", async (req, res) => {
   res.type("text/xml").send("<Response></Response>");
 });
 
+/**
+ * @openapi
+ * /webhooks/twilio/status:
+ *   post:
+ *     summary: Twilio SMS delivery status callback
+ *     description: Requires a valid `X-Twilio-Signature` header. `messageId` is passed as a query param (see statusCallbackUrl in modules/sms/service.ts).
+ *     tags: [Webhooks]
+ *     parameters:
+ *       - in: query
+ *         name: messageId
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       content:
+ *         application/x-www-form-urlencoded:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               MessageStatus: { type: string, enum: [sent, delivered, failed, undelivered] }
+ *     responses:
+ *       204:
+ *         description: Status recorded (or ignored, for a non-terminal status).
+ *       403:
+ *         description: Missing or invalid Twilio signature.
+ */
 smsWebhookRouter.post("/status", async (req, res) => {
   if (!isValidTwilioRequest(req)) {
     res.status(403).send("Invalid Twilio signature");
