@@ -32,6 +32,29 @@ const exchangeSchema = z.object({
   hostUserName: z.string().optional(),
 });
 
+/**
+ * @openapi
+ * /api/sdk/auth/exchange:
+ *   post:
+ *     summary: Exchange an integration API key + host user identity for a Workspace Chat token pair
+ *     tags: [SDK Auth]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [apiKey, hostUserId]
+ *             properties:
+ *               apiKey: { type: string }
+ *               hostUserId: { type: string }
+ *               hostUserName: { type: string }
+ *     responses:
+ *       200:
+ *         description: Access/refresh token pair, workspaceId, and the bridged user.
+ *       401:
+ *         description: Invalid API key.
+ */
 sdkRouter.post("/auth/exchange", async (req, res) => {
   const parsed = exchangeSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -97,6 +120,28 @@ async function resolveWorkspaceId(userId: string): Promise<string | null> {
   return membership?.workspaceId ?? null;
 }
 
+/**
+ * @openapi
+ * /api/sdk/context/{entityType}/{entityId}:
+ *   get:
+ *     summary: Look up the conversation linked to a host-app entity
+ *     tags: [SDK Auth]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: entityType
+ *         required: true
+ *         schema: { type: string }
+ *       - in: path
+ *         name: entityId
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: The linked conversation.
+ *       404:
+ *         description: No workspace for this user, or no conversation exists for this entity yet.
+ */
 sdkRouter.get("/context/:entityType/:entityId", async (req: AuthenticatedRequest, res) => {
   const workspaceId = await resolveWorkspaceId(req.user!.id);
   if (!workspaceId) {
@@ -125,6 +170,33 @@ const createContextSchema = z.object({
   metadata: z.record(z.unknown()).optional(),
 });
 
+/**
+ * @openapi
+ * /api/sdk/context:
+ *   post:
+ *     summary: Create (or fetch) the conversation linked to a host-app entity
+ *     tags: [SDK Auth]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [entityType, entityId, entityName]
+ *             properties:
+ *               entityType: { type: string }
+ *               entityId: { type: string }
+ *               entityName: { type: string }
+ *               metadata: { type: object }
+ *     responses:
+ *       200:
+ *         description: "The existing conversation for this entity (created=false)."
+ *       201:
+ *         description: "A newly created conversation for this entity (created=true)."
+ *       404:
+ *         description: No workspace found for this user.
+ */
 sdkRouter.post("/context", async (req: AuthenticatedRequest, res) => {
   const parsed = createContextSchema.safeParse(req.body);
   if (!parsed.success) {

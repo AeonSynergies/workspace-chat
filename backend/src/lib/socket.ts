@@ -15,6 +15,7 @@ import {
 import * as presence from "../modules/members/presence.js";
 import * as inAppCalls from "../modules/calls/inAppCalls.js";
 import { cancelNudge, scheduleCallTimeout, cancelCallTimeout } from "./bullmq.js";
+import { logger } from "./logger.js";
 
 let io: SocketIOServer | undefined;
 
@@ -46,6 +47,7 @@ export function initSocketServer(httpServer: HttpServer, corsOrigins: string[]):
 
 async function handleConnection(socket: Socket): Promise<void> {
   const userId: string = socket.data.userId;
+  logger.info("Socket connected", { socketId: socket.id, userId });
 
   socket.join(userRoom(userId));
 
@@ -88,14 +90,14 @@ async function handleConnection(socket: Socket): Promise<void> {
       replyToId?: string;
     }) => {
       createMessage({ ...data, authorId: userId }).catch((err) => {
-        console.error("message:send failed:", err);
+        logger.error("message:send failed", err);
       });
     },
   );
 
   socket.on("message:read", (data: { conversationId: string }) => {
     markConversationRead(data.conversationId, userId).catch((err) => {
-      console.error("message:read failed:", err);
+      logger.error("message:read failed", err);
     });
   });
 
@@ -115,7 +117,7 @@ async function handleConnection(socket: Socket): Promise<void> {
   socket.on("presence:heartbeat", (data?: { status?: "online" | "away" }) => {
     if (!workspaceId) return;
     presence.setPresence(workspaceId, userId, data?.status ?? "online").catch((err) => {
-      console.error("presence:heartbeat failed:", err);
+      logger.error("presence:heartbeat failed", err);
     });
   });
 
@@ -127,25 +129,25 @@ async function handleConnection(socket: Socket): Promise<void> {
     ) => {
       handleCallInitiate(userId, data)
         .then((callId) => callback?.({ callId }))
-        .catch((err) => console.error("call:initiate failed:", err));
+        .catch((err) => logger.error("call:initiate failed", err));
     },
   );
 
   socket.on("call:accept", (data: { callId: string }) => {
     handleCallAccept(userId, data.callId).catch((err) => {
-      console.error("call:accept failed:", err);
+      logger.error("call:accept failed", err);
     });
   });
 
   socket.on("call:decline", (data: { callId: string }) => {
     handleCallDecline(userId, data.callId).catch((err) => {
-      console.error("call:decline failed:", err);
+      logger.error("call:decline failed", err);
     });
   });
 
   socket.on("call:end", (data: { callId: string }) => {
     handleCallEnd(userId, data.callId).catch((err) => {
-      console.error("call:end failed:", err);
+      logger.error("call:end failed", err);
     });
   });
 
@@ -156,9 +158,10 @@ async function handleConnection(socket: Socket): Promise<void> {
   });
 
   socket.on("disconnect", () => {
+    logger.info("Socket disconnected", { socketId: socket.id, userId });
     if (!workspaceId) return;
     presence.markOffline(workspaceId, userId).catch((err) => {
-      console.error("presence markOffline on disconnect failed:", err);
+      logger.error("presence markOffline on disconnect failed", err);
     });
   });
 }
@@ -194,6 +197,12 @@ async function handleCallInitiate(
         : { name: "Unknown", initials: "??", color: "#64748B" },
     });
   }
+
+  logger.info("In-app call initiated", {
+    callId,
+    conversationId: data.conversationId,
+    callType: data.callType,
+  });
 
   await scheduleCallTimeout(callId);
   return callId;
@@ -243,6 +252,8 @@ async function handleCallEnd(userId: string, callId: string): Promise<void> {
       startedAt: new Date(session.startedAt),
     });
   }
+
+  logger.info("In-app call ended", { callId, status: session.status });
 
   await inAppCalls.endCallSession(callId);
 }

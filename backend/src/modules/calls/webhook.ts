@@ -17,6 +17,28 @@ function isValidTwilioRequest(req: Request): boolean {
   return validateWebhook(signature, fullUrl(req), req.body as Record<string, string>);
 }
 
+/**
+ * @openapi
+ * /webhooks/twilio/voice:
+ *   post:
+ *     summary: Twilio inbound voice call webhook
+ *     description: Requires a valid `X-Twilio-Signature` header.
+ *     tags: [Webhooks]
+ *     requestBody:
+ *       content:
+ *         application/x-www-form-urlencoded:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               CallSid: { type: string }
+ *               From: { type: string }
+ *               To: { type: string }
+ *     responses:
+ *       200:
+ *         description: TwiML greeting response.
+ *       403:
+ *         description: Missing or invalid Twilio signature.
+ */
 voiceWebhookRouter.post("/", async (req, res) => {
   if (!isValidTwilioRequest(req)) {
     res.status(403).send("Invalid Twilio signature");
@@ -40,6 +62,26 @@ voiceWebhookRouter.post("/", async (req, res) => {
 // forwarding whatever params connect() was given. This is what actually
 // puts the browser's mic/speaker on one leg and the dialed number on the
 // other - distinct from calls.initiate's server-only REST call below.
+/**
+ * @openapi
+ * /webhooks/twilio/voice/app:
+ *   post:
+ *     summary: TwiML App Voice Request URL for outbound Voice SDK calls
+ *     description: Requires a valid `X-Twilio-Signature` header. Configured against TWILIO_TWIML_APP_SID in the Twilio console.
+ *     tags: [Webhooks]
+ *     requestBody:
+ *       content:
+ *         application/x-www-form-urlencoded:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               To: { type: string }
+ *     responses:
+ *       200:
+ *         description: TwiML dialing `To` from TWILIO_CALLER_ID.
+ *       403:
+ *         description: Missing or invalid Twilio signature.
+ */
 voiceWebhookRouter.post("/app", async (req, res) => {
   if (!isValidTwilioRequest(req)) {
     res.status(403).send("Invalid Twilio signature");
@@ -55,6 +97,28 @@ voiceWebhookRouter.post("/app", async (req, res) => {
   res.type("text/xml").send(generateTwiML(To));
 });
 
+/**
+ * @openapi
+ * /webhooks/twilio/voice/status:
+ *   post:
+ *     summary: Twilio call status callback
+ *     description: Requires a valid `X-Twilio-Signature` header.
+ *     tags: [Webhooks]
+ *     requestBody:
+ *       content:
+ *         application/x-www-form-urlencoded:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               CallSid: { type: string }
+ *               CallStatus: { type: string }
+ *               CallDuration: { type: string }
+ *     responses:
+ *       204:
+ *         description: Call status recorded.
+ *       403:
+ *         description: Missing or invalid Twilio signature.
+ */
 voiceWebhookRouter.post("/status", async (req, res) => {
   if (!isValidTwilioRequest(req)) {
     res.status(403).send("Invalid Twilio signature");
@@ -79,6 +143,27 @@ voiceWebhookRouter.post("/status", async (req, res) => {
   res.status(204).send();
 });
 
+/**
+ * @openapi
+ * /webhooks/twilio/voice/recording:
+ *   post:
+ *     summary: Twilio call recording ready callback
+ *     description: Requires a valid `X-Twilio-Signature` header.
+ *     tags: [Webhooks]
+ *     requestBody:
+ *       content:
+ *         application/x-www-form-urlencoded:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               CallSid: { type: string }
+ *               RecordingUrl: { type: string }
+ *     responses:
+ *       204:
+ *         description: Recording re-hosted and attached to the Call row.
+ *       403:
+ *         description: Missing or invalid Twilio signature.
+ */
 voiceWebhookRouter.post("/recording", async (req, res) => {
   if (!isValidTwilioRequest(req)) {
     res.status(403).send("Invalid Twilio signature");
