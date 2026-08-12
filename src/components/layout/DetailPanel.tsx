@@ -1,20 +1,41 @@
 import { useState } from "react";
-import { X, FileText } from "lucide-react";
+import { X, FileText, ArrowLeft } from "lucide-react";
 import { ToggleRow } from "@/components/ui/toggle-row";
 import type { DetailPanelProps } from "@/types";
 
-export function DetailPanel({ onClose, conv, channel }: DetailPanelProps) {
+export function DetailPanel({ onClose, conv, channel, onBack }: DetailPanelProps) {
   const [tab, setTab] = useState<"members" | "files" | "settings">("members");
+  // Rendered as mobile Screen 3 (task item 3) when onBack is passed - full
+  // width, back arrow instead of a close X - otherwise the unchanged
+  // desktop side aside.
+  const mobileScreen = !!onBack;
   return (
-    <aside className="w-[224px] shrink-0 bg-card border-l flex flex-col min-h-0">
-      <div className="flex items-center justify-between border-b px-3 h-[50px]">
-        <span className="text-[13px] font-semibold">Details</span>
-        <button
-          onClick={onClose}
-          className="grid h-7 w-7 place-items-center rounded-md text-text-3 hover:bg-surface hover:text-text-1"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
+    <aside
+      className={
+        mobileScreen
+          ? "flex-1 flex flex-col min-h-0 bg-card"
+          : "w-[224px] shrink-0 bg-card border-l flex flex-col min-h-0"
+      }
+    >
+      <div className="flex items-center gap-2 border-b px-3 h-[50px]">
+        {mobileScreen && (
+          <button
+            onClick={onBack}
+            aria-label="Back"
+            className="grid h-8 w-8 place-items-center rounded-md text-text-3 hover:bg-surface hover:text-text-1 -ml-1"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+        )}
+        <span className="text-[13px] font-semibold flex-1">Details</span>
+        {!mobileScreen && (
+          <button
+            onClick={onClose}
+            className="grid h-7 w-7 place-items-center rounded-md text-text-3 hover:bg-surface hover:text-text-1"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
       <div className="grid grid-cols-3 border-b text-[11px] font-medium">
         {(["members", "files", "settings"] as const).map((t) => (

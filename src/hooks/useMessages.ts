@@ -294,6 +294,15 @@ export function useMessages() {
     });
   }, []);
 
+  // No messages.delete mutation exists on the backend yet (see
+  // messages/router.ts) - documented simplification for this frontend-only
+  // phase (task item 9's long-press "Delete" action): removes the bubble
+  // from local state only, so it comes back on refresh until a real delete
+  // endpoint exists.
+  const deleteMessageLocally = useCallback((messageId: string) => {
+    setMessages((prev) => prev.filter((m) => m.id !== messageId));
+  }, []);
+
   // Wraps the plain state setter with the tRPC persistence call (task 9):
   // optimistic UI update happens immediately via setConvChannelState, and the
   // mutation broadcasts conversation:channel-changed so other participants'
@@ -334,6 +343,7 @@ export function useMessages() {
     loadOlderMessages,
     sendMessage,
     reactToMessage,
+    deleteMessageLocally,
     retrySMS,
   };
 }

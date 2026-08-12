@@ -5,6 +5,10 @@ import { Header, NotificationsPanel, SearchOverlay } from "@/components/layout/H
 import { Rail } from "@/components/layout/Rail";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { DetailPanel } from "@/components/layout/DetailPanel";
+import { BottomNav } from "@/components/layout/BottomNav";
+import { MobileTabBar } from "@/components/layout/MobileTabBar";
+import { MobileSidebarSheet } from "@/components/layout/MobileSidebarSheet";
+import { CHAT_SUB_TABS } from "@/components/layout/Rail.constants";
 import { ConversationHeader } from "@/components/chat/ConversationHeader";
 import { MessageThread } from "@/components/chat/MessageThread";
 import { Composer } from "@/components/chat/Composer";
@@ -25,10 +29,28 @@ import { useMessages } from "@/hooks/useMessages";
 import { useTyping } from "@/hooks/useTyping";
 import { usePresence } from "@/hooks/usePresence";
 import { useCall } from "@/hooks/useCall";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useMobileNav } from "@/hooks/useMobileNav";
+import { useUnreadCount } from "@/hooks/useUnreadCount";
 import { connectSocket, disconnectSocket } from "@/lib/socket";
 import { trpc, getSelf, listWorkspaces } from "@/lib/api";
 import { applyTheme } from "@/lib/theme";
-import type { RailMode, TabKey, PeopleTab, FilesTab, ProfileScreenKey } from "@/types";
+import type {
+  RailMode,
+  TabKey,
+  PeopleTab,
+  FilesTab,
+  ProfileScreenKey,
+  BottomNavTab,
+  Conversation,
+} from "@/types";
+
+// Mobile chat screens (task item 3) - list -> conversation -> detail. See
+// useMobileNav.ts for why this is a small in-memory back stack rather than
+// nested TanStack Router routes: this file is a single flat "/" route with
+// all state living here already, so a real nested-route rewrite would be a
+// much bigger architectural change than this phase calls for.
+type ChatMobileScreen = "list" | "conversation" | "detail";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -54,6 +76,15 @@ function WorkspaceApp() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [newConvOpen, setNewConvOpen] = useState(false);
   const [profileScreen, setProfileScreen] = useState<ProfileScreenKey>(null);
+
+  // Mobile-only nav state (task items 2-4). isMobile mirrors the same
+  // 768px breakpoint the rest of the app already checks CSS-side via `md:`,
+  // just available as a JS branch for the structurally-different mobile
+  // tree below.
+  const isMobile = useIsMobile();
+  const chatNav = useMobileNav<ChatMobileScreen>("list");
+  const [sidebarSheetOpen, setSidebarSheetOpen] = useState(false);
+  const unreadCount = useUnreadCount();
 
   // Onboarding gate (task 5): this app has no single "current workspace"
   // concept yet (no workspace switcher backed by real data — Header's
@@ -106,6 +137,8 @@ function WorkspaceApp() {
     hasMore,
     loadOlderMessages,
     sendMessage,
+    reactToMessage,
+    deleteMessageLocally,
     retrySMS,
   } = useMessages();
 
@@ -160,6 +193,43 @@ function WorkspaceApp() {
     setActiveTab(tab);
     setSidebarOpen(true);
   };
+
+  // Selecting a conversation on mobile, whether from the full-screen list
+  // (Screen 1) or from the quick-switch bottom sheet (task item 4) - both
+  // want to land on a stack of exactly [list, conversation] so the header's
+  // back arrow always returns to the list.
+  const openConversationMobile = (c: Conversation) => {
+    selectConversation(c);
+    setSidebarSheetOpen(false);
+    chatNav.reset("list");
+    chatNav.push("conversation");
+  };
+
+  // BottomNav (task item 2): switches railMode for people/files, opens the
+  // conversation-list bottom sheet (item 4) if already on chat, and opens
+  // the My Profile overlay for "account" - see BottomNav.tsx's comment on
+  // why that's a better mobile destination than Rail's account-switcher
+  // popover.
+  const handleBottomNavSelect = (tab: BottomNavTab) => {
+    if (tab === "account") {
+      setProfileScreen("profile");
+      return;
+    }
+    if (tab === "chat" && railMode === "chat") {
+      setSidebarSheetOpen(true);
+      return;
+    }
+    setRailMode(tab);
+    if (tab === "chat") chatNav.reset("list");
+  };
+  const bottomNavActive: BottomNavTab =
+    profileScreen === "profile"
+      ? "account"
+      : railMode === "people"
+        ? "people"
+        : railMode === "files"
+          ? "files"
+          : "chat";
 
   if (onboardingWorkspaceId && onboardingCompleted === false) {
     return (
@@ -217,105 +287,207 @@ function WorkspaceApp() {
           setAccountSwitcherOpen={setAccountSwitcherOpen}
         />
 
-        {/* Full-screen routes */}
-        {railMode === "people" && (
-          <PeopleScreen
-            tab={peopleTab}
-            setTab={setPeopleTab}
-            onStartInAppCall={startInAppCall}
-            onStartPhoneCall={startPhoneCall}
-          />
-        )}
-        {railMode === "files" && <FilesScreen tab={filesTab} setTab={setFilesTab} />}
-        {railMode === "settings" && <SettingsScreen />}
+        {/* Mobile: each section is a full-screen back-stack (task item 3),
+            rendered instead of the desktop split-pane layout below. Desktop
+            (isMobile === false) renders exactly what shipped before this
+            phase, unchanged. */}
+        {isMobile ? (
+          <div
+            className="flex-1 flex flex-col min-h-0"
+            style={{ paddingBottom: "calc(56px + env(safe-area-inset-bottom))" }}
+          >
+            {railMode === "people" && (
+              <PeopleScreen
+                tab={peopleTab}
+                setTab={setPeopleTab}
+                onStartInAppCall={startInAppCall}
+                onStartPhoneCall={startPhoneCall}
+              />
+            )}
+            {railMode === "files" && <FilesScreen tab={filesTab} setTab={setFilesTab} />}
+            {railMode === "settings" && <SettingsScreen />}
 
-        {/* Chat layout */}
-        {railMode === "chat" && (
-          <>
-            {sidebarOpen ? (
-              <aside className="w-[230px] shrink-0 bg-surface border-r flex flex-col min-h-0">
+            {railMode === "chat" && chatNav.current === "list" && (
+              <div className="flex-1 flex flex-col min-h-0 bg-surface">
+                <MobileTabBar tabs={CHAT_SUB_TABS} active={activeTab} onChange={setActiveTab} />
                 <Sidebar
                   activeTab={activeTab}
                   activeConvId={activeConvId}
-                  onSelect={selectConversation}
+                  onSelect={openConversationMobile}
                   onCompose={() => setNewConvOpen(true)}
                 />
-                <button
-                  onClick={() => setSidebarOpen(false)}
-                  className="border-t bg-card px-3 py-1.5 text-[11px] text-text-3 hover:text-text-1 flex items-center justify-center gap-1"
-                >
-                  <PanelLeftClose className="h-3.5 w-3.5" /> Collapse
-                </button>
-              </aside>
-            ) : (
-              <button
-                onClick={() => setSidebarOpen(true)}
-                className="w-6 bg-surface border-r flex items-center justify-center text-text-3 hover:text-primary hover:bg-card"
-                title="Expand sidebar"
-              >
-                <PanelLeftOpen className="h-4 w-4" />
-              </button>
+              </div>
             )}
 
-            <main className="flex-1 flex flex-col min-w-0 bg-card">
-              <ConversationHeader
-                conv={activeConv}
-                effectiveConvChannel={effectiveConvChannel}
-                isExternal={isExternal}
-                callPopoverOpen={callPopoverOpen}
-                setCallPopoverOpen={setCallPopoverOpen}
-                onStartInAppCall={startInAppCall}
-                onStartPhoneCall={startPhoneCall}
-                onChannelChange={(c) => {
-                  setConvChannel(c);
-                  setComposerChannel(c);
-                }}
-                detailOpen={detailOpen}
-                setDetailOpen={setDetailOpen}
-                presenceStatus={statusFor(activeConvId)}
-              />
+            {railMode === "chat" && chatNav.current === "conversation" && (
+              <div className="flex-1 flex flex-col min-h-0 bg-card">
+                <ConversationHeader
+                  conv={activeConv}
+                  effectiveConvChannel={effectiveConvChannel}
+                  isExternal={isExternal}
+                  callPopoverOpen={callPopoverOpen}
+                  setCallPopoverOpen={setCallPopoverOpen}
+                  onStartInAppCall={startInAppCall}
+                  onStartPhoneCall={startPhoneCall}
+                  onChannelChange={(c) => {
+                    setConvChannel(c);
+                    setComposerChannel(c);
+                  }}
+                  detailOpen={detailOpen}
+                  setDetailOpen={setDetailOpen}
+                  presenceStatus={statusFor(activeConvId)}
+                  onBack={() => chatNav.pop()}
+                  onOpenDetail={() => chatNav.push("detail")}
+                />
 
-              <MessageThread
-                isExternal={isExternal}
-                messages={messages}
-                loading={loading}
-                hasMore={hasMore}
-                onLoadOlder={loadOlderMessages}
-                typingCount={typingUserIds.length}
-                onRetry={retrySMS}
-                onCallBack={(callKind) => {
-                  if (callKind === "PHONE") startPhoneCall(activeConv);
-                  else startInAppCall(activeConv, callKind === "INAPP_VIDEO" ? "video" : "audio");
-                }}
-              />
+                <MessageThread
+                  isExternal={isExternal}
+                  messages={messages}
+                  loading={loading}
+                  hasMore={hasMore}
+                  onLoadOlder={loadOlderMessages}
+                  typingCount={typingUserIds.length}
+                  onRetry={retrySMS}
+                  onCallBack={(callKind) => {
+                    if (callKind === "PHONE") startPhoneCall(activeConv);
+                    else startInAppCall(activeConv, callKind === "INAPP_VIDEO" ? "video" : "audio");
+                  }}
+                  onReact={(messageId, emoji) => reactToMessage(messageId, emoji)}
+                  onReply={(msg) =>
+                    setDraft(
+                      `Replying to "${msg.text.slice(0, 40)}${msg.text.length > 40 ? "…" : ""}": `,
+                    )
+                  }
+                  onDelete={deleteMessageLocally}
+                />
 
-              <Composer
-                onSend={sendMessage}
-                onTyping={notifyTyping}
-                draft={draft}
-                setDraft={setDraft}
-                composerChannel={composerChannel}
-                setComposerChannel={setComposerChannel}
-                effectiveConvChannel={effectiveConvChannel}
-                isExternal={isExternal}
-                conv={activeConv}
-              />
-            </main>
+                <Composer
+                  onSend={sendMessage}
+                  onTyping={notifyTyping}
+                  draft={draft}
+                  setDraft={setDraft}
+                  composerChannel={composerChannel}
+                  setComposerChannel={setComposerChannel}
+                  effectiveConvChannel={effectiveConvChannel}
+                  isExternal={isExternal}
+                  conv={activeConv}
+                />
+              </div>
+            )}
 
-            {detailOpen ? (
+            {railMode === "chat" && chatNav.current === "detail" && (
               <DetailPanel
-                onClose={() => setDetailOpen(false)}
+                onClose={() => chatNav.pop()}
+                onBack={() => chatNav.pop()}
                 conv={activeConv}
                 channel={effectiveConvChannel}
               />
-            ) : (
-              <button
-                onClick={() => setDetailOpen(true)}
-                className="w-6 border-l bg-surface flex items-center justify-center text-text-3 hover:text-primary hover:bg-card"
-                title="Expand details"
-              >
-                <PanelRight className="h-4 w-4" />
-              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            {/* Full-screen routes */}
+            {railMode === "people" && (
+              <PeopleScreen
+                tab={peopleTab}
+                setTab={setPeopleTab}
+                onStartInAppCall={startInAppCall}
+                onStartPhoneCall={startPhoneCall}
+              />
+            )}
+            {railMode === "files" && <FilesScreen tab={filesTab} setTab={setFilesTab} />}
+            {railMode === "settings" && <SettingsScreen />}
+
+            {/* Chat layout */}
+            {railMode === "chat" && (
+              <>
+                {sidebarOpen ? (
+                  <aside className="w-[230px] shrink-0 bg-surface border-r flex flex-col min-h-0">
+                    <Sidebar
+                      activeTab={activeTab}
+                      activeConvId={activeConvId}
+                      onSelect={selectConversation}
+                      onCompose={() => setNewConvOpen(true)}
+                    />
+                    <button
+                      onClick={() => setSidebarOpen(false)}
+                      className="border-t bg-card px-3 py-1.5 text-[11px] text-text-3 hover:text-text-1 flex items-center justify-center gap-1"
+                    >
+                      <PanelLeftClose className="h-3.5 w-3.5" /> Collapse
+                    </button>
+                  </aside>
+                ) : (
+                  <button
+                    onClick={() => setSidebarOpen(true)}
+                    className="w-6 bg-surface border-r flex items-center justify-center text-text-3 hover:text-primary hover:bg-card"
+                    title="Expand sidebar"
+                  >
+                    <PanelLeftOpen className="h-4 w-4" />
+                  </button>
+                )}
+
+                <main className="flex-1 flex flex-col min-w-0 bg-card">
+                  <ConversationHeader
+                    conv={activeConv}
+                    effectiveConvChannel={effectiveConvChannel}
+                    isExternal={isExternal}
+                    callPopoverOpen={callPopoverOpen}
+                    setCallPopoverOpen={setCallPopoverOpen}
+                    onStartInAppCall={startInAppCall}
+                    onStartPhoneCall={startPhoneCall}
+                    onChannelChange={(c) => {
+                      setConvChannel(c);
+                      setComposerChannel(c);
+                    }}
+                    detailOpen={detailOpen}
+                    setDetailOpen={setDetailOpen}
+                    presenceStatus={statusFor(activeConvId)}
+                  />
+
+                  <MessageThread
+                    isExternal={isExternal}
+                    messages={messages}
+                    loading={loading}
+                    hasMore={hasMore}
+                    onLoadOlder={loadOlderMessages}
+                    typingCount={typingUserIds.length}
+                    onRetry={retrySMS}
+                    onCallBack={(callKind) => {
+                      if (callKind === "PHONE") startPhoneCall(activeConv);
+                      else
+                        startInAppCall(activeConv, callKind === "INAPP_VIDEO" ? "video" : "audio");
+                    }}
+                  />
+
+                  <Composer
+                    onSend={sendMessage}
+                    onTyping={notifyTyping}
+                    draft={draft}
+                    setDraft={setDraft}
+                    composerChannel={composerChannel}
+                    setComposerChannel={setComposerChannel}
+                    effectiveConvChannel={effectiveConvChannel}
+                    isExternal={isExternal}
+                    conv={activeConv}
+                  />
+                </main>
+
+                {detailOpen ? (
+                  <DetailPanel
+                    onClose={() => setDetailOpen(false)}
+                    conv={activeConv}
+                    channel={effectiveConvChannel}
+                  />
+                ) : (
+                  <button
+                    onClick={() => setDetailOpen(true)}
+                    className="w-6 border-l bg-surface flex items-center justify-center text-text-3 hover:text-primary hover:bg-card"
+                    title="Expand details"
+                  >
+                    <PanelRight className="h-4 w-4" />
+                  </button>
+                )}
+              </>
             )}
           </>
         )}
@@ -323,6 +495,29 @@ function WorkspaceApp() {
         {/* Notifications panel */}
         {notifOpen && <NotificationsPanel onClose={() => setNotifOpen(false)} />}
       </div>
+
+      {/* Mobile bottom nav + conversation-list quick-switch sheet (task
+          items 2 & 4) - both self-hide on desktop (BottomNav via its own
+          md:hidden; the sheet is simply never opened there since
+          sidebarSheetOpen only gets set from handleBottomNavSelect's mobile
+          path... but is still safe to render unconditionally). */}
+      <BottomNav
+        active={bottomNavActive}
+        unreadCount={unreadCount}
+        onSelect={handleBottomNavSelect}
+      />
+      <MobileSidebarSheet
+        open={sidebarSheetOpen}
+        onOpenChange={setSidebarSheetOpen}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        activeConvId={activeConvId}
+        onSelect={openConversationMobile}
+        onCompose={() => {
+          setSidebarSheetOpen(false);
+          setNewConvOpen(true);
+        }}
+      />
 
       {/* Overlays */}
       {searchOpen && <SearchOverlay onClose={() => setSearchOpen(false)} />}
@@ -375,7 +570,7 @@ function WorkspaceApp() {
               color: "#0F8A78",
             })
           }
-          className="fixed bottom-4 left-4 z-30 rounded-pill bg-card border shadow-md px-3 py-1.5 text-[11px] text-text-2 hover:text-text-1 flex items-center gap-1.5"
+          className="fixed left-4 z-30 rounded-pill bg-card border shadow-md px-3 py-1.5 text-[11px] text-text-2 hover:text-text-1 flex items-center gap-1.5 bottom-[calc(56px+env(safe-area-inset-bottom)+8px)] md:bottom-4"
         >
           <PhoneIncoming className="h-3.5 w-3.5" /> Simulate incoming call
         </button>

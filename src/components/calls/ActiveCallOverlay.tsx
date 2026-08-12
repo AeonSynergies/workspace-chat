@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Phone, Smartphone, Maximize2, Minimize2 } from "lucide-react";
 import { CallTimer } from "@/components/calls/CallTimer";
 import { CallControls } from "@/components/calls/CallControls";
+import { useIsMobile } from "@/hooks/use-mobile";
 import type { ActiveCallOverlayProps } from "@/types";
 
 function VideoTile({
@@ -37,6 +38,107 @@ export function ActiveCallOverlay({
       : call.kind === "inapp-video"
         ? "In-App Video"
         : "In-App Call";
+  const isMobile = useIsMobile();
+
+  // Mobile (task item 8): always full screen, no minimize-to-bar - video
+  // fills the screen and controls overlay at the bottom with a
+  // semi-transparent background, ignoring call.minimized entirely (that
+  // state is still set/read by the desktop branch below, unchanged).
+  if (isMobile) {
+    return (
+      <div className="fixed inset-0 z-50 bg-black flex flex-col">
+        <div className="flex-1 relative overflow-hidden">
+          {call.kind === "inapp-video" ? (
+            <>
+              {call.remoteStream ? (
+                <VideoTile
+                  stream={call.remoteStream}
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+              ) : (
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <div
+                    className="grid h-24 w-24 place-items-center rounded-full text-white text-2xl font-semibold"
+                    style={{ backgroundColor: call.color }}
+                  >
+                    {call.initials}
+                  </div>
+                </div>
+              )}
+              <div className="absolute bottom-24 right-4 w-24 aspect-video rounded-md bg-text-2 border-2 border-white/40 overflow-hidden flex items-center justify-center text-white text-[10px]">
+                {call.cameraOn && call.localStream ? (
+                  <VideoTile
+                    stream={call.localStream}
+                    muted
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  "Camera off"
+                )}
+              </div>
+            </>
+          ) : call.group ? (
+            <div className="absolute inset-0 grid grid-cols-2 gap-2 p-2">
+              {call.group.members.map((m) => (
+                <div
+                  key={m.name}
+                  className={`rounded-md bg-text-1 flex items-center justify-center relative ${m.speaking ? "ring-2 ring-primary" : ""}`}
+                >
+                  <div
+                    className="grid h-14 w-14 place-items-center rounded-full text-white text-base font-semibold"
+                    style={{ backgroundColor: m.color }}
+                  >
+                    {m.initials}
+                  </div>
+                  <div className="absolute bottom-1 left-1 rounded-pill bg-black/40 text-white text-[10px] px-1.5 py-0.5">
+                    {m.name}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
+              {call.kind === "inapp-audio" && call.remoteStream && (
+                <VideoTile stream={call.remoteStream} />
+              )}
+              <div
+                className="grid h-28 w-28 place-items-center rounded-full text-white text-3xl font-semibold"
+                style={{ backgroundColor: call.color }}
+              >
+                {call.initials}
+              </div>
+              <div className="text-[18px] font-semibold text-white">{call.name}</div>
+              <div className="text-[13px] text-white/70">{teal ? call.phone : call.subtitle}</div>
+              <div className="inline-flex items-center gap-1.5 text-[12px] text-success font-medium">
+                <span className="h-1.5 w-1.5 rounded-full bg-success" />
+                Connected{teal ? " via Twilio Voice" : ""}
+              </div>
+            </div>
+          )}
+          <div className="absolute top-0 inset-x-0 flex items-center justify-between px-4 py-3 bg-gradient-to-b from-black/60 to-transparent">
+            <div className="flex items-center gap-2 text-[13px] font-medium text-white">
+              {teal ? <Phone className="h-4 w-4" /> : <Smartphone className="h-4 w-4" />}
+              {labelTxt} · <CallTimer startedAt={call.startedAt} />
+            </div>
+          </div>
+        </div>
+        <div
+          className="bg-black/70 backdrop-blur-sm px-4 pt-3"
+          style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}
+        >
+          <CallControls
+            call={call}
+            onUpdate={onUpdate}
+            onToggleMute={onToggleMute}
+            onToggleCamera={onToggleCamera}
+            onToggleShare={onToggleShare}
+            onEnd={onEnd}
+            variant="full"
+          />
+        </div>
+      </div>
+    );
+  }
 
   if (call.minimized) {
     return (

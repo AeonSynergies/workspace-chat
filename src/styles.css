@@ -97,40 +97,40 @@
 
 /* Dark-theme token overrides — see lib/theme.ts for what toggles this class. */
 .dark {
-  --background: #0B1220;
-  --foreground: #E5E9F0;
-  --surface: #111A2B;
-  --card: #16213A;
-  --card-foreground: #E5E9F0;
-  --popover: #16213A;
-  --popover-foreground: #E5E9F0;
+  --background: #0F172A;
+  --foreground: #F8FAFC;
+  --surface: #1E293B;
+  --card: #1E2A3A;
+  --card-foreground: #F8FAFC;
+  --popover: #1E2A3A;
+  --popover-foreground: #F8FAFC;
 
   --primary: #4C82E6;
   --primary-foreground: #ffffff;
-  --primary-soft: #1B2A4A;
+  --primary-soft: #1E3A6E;
 
   --secondary: #2FB39C;
   --secondary-foreground: #ffffff;
-  --secondary-soft: #14332D;
+  --secondary-soft: #0A3D35;
 
-  --muted: #111A2B;
-  --muted-foreground: #7C8AA5;
-  --accent: #1B2A4A;
-  --accent-foreground: #4C82E6;
+  --muted: #1E293B;
+  --muted-foreground: #64748B;
+  --accent: #1E3A6E;
+  --accent-foreground: #93C5FD;
 
-  --navy: #0B1220;
-  --navy-hover: #182338;
-  --navy-foreground: #E5E9F0;
+  --navy: #0F172A;
+  --navy-hover: #1E293B;
+  --navy-foreground: #F8FAFC;
 
-  --text-1: #E5E9F0;
-  --text-2: #A7B1C6;
-  --text-3: #6B7690;
+  --text-1: #F8FAFC;
+  --text-2: #CBD5E1;
+  --text-3: #64748B;
 
   --success: #22C55E;
   --warning: #F59E0B;
   --error: #EF4444;
 
-  --border: #24304A;
+  --border: #334155;
 }
 
 @layer base {

@@ -9,6 +9,12 @@ export type TabKey = "dms" | "groups" | "broadcast" | "people";
 export type RailMode = "chat" | "people" | "files" | "settings";
 export type PeopleTab = "members" | "guests" | "contacts";
 export type FilesTab = "all" | "images" | "docs" | "other";
+// BottomNav's 4 mobile tabs (task item 2) — not a 1:1 mirror of RailMode:
+// "account" has no corresponding RailMode (it opens the My Profile overlay
+// via WorkspaceApp's existing profileScreen state, not a rail section), and
+// RailMode's "settings"/admin has no mobile tab at all in this phase (no
+// bottom-nav slot for it in the spec's 4-tab layout).
+export type BottomNavTab = "chat" | "people" | "files" | "account";
 
 export type Conversation = {
   id: string;
@@ -277,6 +283,20 @@ export type RailIconProps = {
   onClick?: () => void;
 };
 
+// layout/BottomNav
+export type BottomNavProps = {
+  active: BottomNavTab;
+  unreadCount: number;
+  onSelect: (tab: BottomNavTab) => void;
+};
+
+// layout/MobileTabBar
+export type MobileTabBarProps<T extends string = string> = {
+  tabs: TabMeta<T>[];
+  active: T;
+  onChange: (t: T) => void;
+};
+
 // layout/Header
 export type HeaderProps = {
   workspaceOpen: boolean;
@@ -307,11 +327,27 @@ export type SidebarProps = {
   onCompose: () => void;
 };
 
+// layout/MobileSidebarSheet
+export type MobileSidebarSheetProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  activeTab: TabKey;
+  onTabChange: (t: TabKey) => void;
+  activeConvId: string;
+  onSelect: (c: Conversation) => void;
+  onCompose: () => void;
+};
+
 // layout/DetailPanel
 export type DetailPanelProps = {
   onClose: () => void;
   conv: Conversation;
   channel: Channel;
+  // Present only when DetailPanel is rendered as mobile Screen 3 (task item
+  // 3) instead of the desktop side aside — swaps the header's close (X) for
+  // a back arrow and drops the fixed 224px width in favor of filling the
+  // full-screen mobile layout.
+  onBack?: () => void;
 };
 
 // chat/MessageThread
@@ -324,6 +360,12 @@ export type MessageThreadProps = {
   typingCount: number;
   onRetry: (messageId: string) => void;
   onCallBack: (callKind: MsgCallKind) => void;
+  // Touch interactions (task item 9) — long-press reactions/actions and
+  // swipe-to-reply on MessageBubble. Optional since only the mobile chat
+  // screen wires them; desktop's onward pass-through is simply unused.
+  onReact?: (messageId: string, emoji: string) => void;
+  onReply?: (msg: Msg) => void;
+  onDelete?: (messageId: string) => void;
 };
 export type DotProps = { delay?: number };
 
@@ -333,6 +375,16 @@ export type MessageBubbleProps = {
   showAuthor: boolean;
   onRetry?: (messageId: string) => void;
   onCallBack?: (callKind: MsgCallKind) => void;
+  onReact?: (messageId: string, emoji: string) => void;
+  onReply?: (msg: Msg) => void;
+  onDelete?: (messageId: string) => void;
+};
+export type MessageActionsMenuProps = {
+  msg: Msg;
+  onClose: () => void;
+  onReact?: (messageId: string, emoji: string) => void;
+  onReply?: (msg: Msg) => void;
+  onDelete?: (messageId: string) => void;
 };
 
 // chat/Composer
@@ -351,6 +403,9 @@ export type CompBtnProps = {
   icon: React.ComponentType<{ className?: string }>;
   onClick?: () => void;
   active?: boolean;
+  // Mobile's revealed toolbar row (task item 5) wants >=44px touch targets;
+  // desktop's always-visible toolbar keeps the original smaller size.
+  large?: boolean;
 };
 
 // chat/ConversationHeader
@@ -366,6 +421,11 @@ export type ConversationHeaderProps = {
   detailOpen: boolean;
   setDetailOpen: (v: boolean | ((prev: boolean) => boolean)) => void;
   presenceStatus?: PresenceStatus;
+  // Mobile-only (task item 6) — internally checked via useIsMobile(), so
+  // desktop's render path never reads these even though they're always
+  // passed from the mobile screen wrapper in routes/index.tsx.
+  onBack?: () => void;
+  onOpenDetail?: () => void;
 };
 export type IconBtnProps = {
   icon: React.ComponentType<{ className?: string }>;
@@ -409,6 +469,10 @@ export type PersonDetailProps = {
   onClose: () => void;
   onStartInAppCall: (conv: Conversation, callType: "audio" | "video") => void;
   onStartPhoneCall: (conv: Conversation) => void;
+  // When true, PersonDetail is rendered inside a vaul bottom sheet on mobile
+  // (task item 7) instead of the desktop's fixed-width side aside — drops
+  // the w-[320px]/border-l styling in favor of filling the sheet.
+  sheet?: boolean;
 };
 export type FieldProps = { label: string; value: string };
 export type ActionBtnProps = {
@@ -419,7 +483,13 @@ export type ActionBtnProps = {
 };
 
 // people/AddPersonModal
-export type AddPersonModalProps = { open: boolean };
+export type AddPersonModalProps = {
+  open: boolean;
+  // "above" is used by the mobile FAB (task item 7), which sits near the
+  // bottom of the screen — the menu opens upward instead of the desktop
+  // default of downward from a top-of-screen trigger.
+  placement?: "below" | "above";
+};
 export type MenuItemProps = { icon: React.ComponentType<{ className?: string }>; label: string };
 
 // files/FilesScreen
@@ -434,7 +504,12 @@ export type FileListProps = {
 };
 
 // files/FileDetail
-export type FileDetailProps = { file: FileItem; onClose: () => void };
+export type FileDetailProps = {
+  file: FileItem;
+  onClose: () => void;
+  // See PersonDetailProps.sheet — same mobile bottom-sheet treatment.
+  sheet?: boolean;
+};
 
 // files/FileIcon
 export type FileIconProps = { kind: FileKind; large?: boolean };
@@ -484,6 +559,9 @@ export type CallCtrlProps = {
   active?: boolean;
   onClick?: () => void;
   small?: boolean;
+  // Mobile ActiveCallOverlay (task item 8) wants >=56px touch targets;
+  // CallControls sets this from its own internal useIsMobile() check.
+  large?: boolean;
 };
 
 // settings/*

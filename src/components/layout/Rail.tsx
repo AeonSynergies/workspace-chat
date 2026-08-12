@@ -63,7 +63,7 @@ export function Rail({
   const showChatSubs = chatActive || !sidebarOpen;
 
   return (
-    <aside className="w-[64px] shrink-0 bg-navy text-navy-foreground flex flex-col items-center py-2 gap-0.5">
+    <aside className="hidden md:flex w-[64px] shrink-0 bg-navy text-navy-foreground flex-col items-center py-2 gap-0.5">
       <div className="grid h-9 w-9 place-items-center rounded-lg bg-primary text-white text-sm font-semibold mb-1.5">
         W
       </div>

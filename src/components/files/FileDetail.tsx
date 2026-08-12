@@ -4,9 +4,15 @@ import { Field } from "@/components/ui/field";
 import { ActionBtn } from "@/components/ui/action-button";
 import type { FileDetailProps } from "@/types";
 
-export function FileDetail({ file, onClose }: FileDetailProps) {
+export function FileDetail({ file, onClose, sheet }: FileDetailProps) {
   return (
-    <aside className="w-[320px] shrink-0 bg-card border-l flex flex-col min-h-0">
+    <aside
+      className={
+        sheet
+          ? "flex-1 flex flex-col min-h-0 bg-card"
+          : "w-[320px] shrink-0 bg-card border-l flex flex-col min-h-0"
+      }
+    >
       <div className="flex items-center justify-between px-4 h-12 border-b">
         <span className="text-[13px] font-semibold">File details</span>
         <button
